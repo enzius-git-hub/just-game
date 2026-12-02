@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>切水果</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2b1d12; font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; touch-action: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: flex-start; padding: 14px 18px; color: #fff; pointer-events: none; text-shadow: 0 2px 4px rgba(0,0,0,.5); }
+  #score { font-size: 38px; font-weight: bold; line-height: 1; }
+  #best { font-size: 14px; opacity: .8; margin-top: 4px; }
+  #right { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  #lives { font-size: 26px; letter-spacing: 4px; }
+  #hudcoins { font-size: 15px; opacity: .9; }
+  #mute { pointer-events: auto; margin-top: 4px; width: 38px; height: 38px; padding: 0; font-size: 18px; line-height: 1; border-radius: 50%; background: rgba(0,0,0,.35); box-shadow: none; border: 1px solid rgba(255,255,255,.25); }
+  #combo { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); color: #ffe066; font-size: 40px; font-weight: bold; text-shadow: 0 3px 6px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap; }
+  #panel { position: fixed; inset: 0; background: rgba(30, 18, 8, .88); display: flex; overflow-y: auto; color: #fff; text-align: center; padding: 20px; z-index: 5; }
+  #inner { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(560px, 100%); padding-block: 8px; }
+  #panel h1 { margin: 0; font-size: 42px; }
+  #panel p { margin: 0; opacity: .85; line-height: 1.6; }
+  #coinline { font-size: 18px; color: #ffe066; font-weight: bold; }
+  button { font: inherit; font-weight: bold; font-size: 18px; background: #ff7a45; color: #fff; border: 0; border-radius: 999px; padding: 12px 36px; box-shadow: 0 4px 0 #c24e1d; cursor: pointer; }
+  button:active { transform: translateY(2px); box-shadow: 0 2px 0 #c24e1d; }
+  button.sec { font-size: 14px; padding: 8px 18px; background: rgba(255,255,255,.14); box-shadow: none; border: 1px solid rgba(255,255,255,.25); }
+  button.sec:active { transform: none; background: rgba(255,255,255,.24); }
+  h3 { margin: 10px 0 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+  #account { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+  .av { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(255,255,255,.4); }
+  #nick { font: inherit; font-size: 15px; width: 150px; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.35); color: #fff; user-select: text; }
+  #nick:focus-visible, button:focus-visible { outline: 2px solid #ffe066; outline-offset: 2px; }
+  .hint { font-size: 13px; opacity: .75; line-height: 1.5; max-width: 420px; }
+  .hint.warn { color: #ffb3a7; opacity: 1; }
+  .tagline { font-size: 12px; background: rgba(255,224,102,.2); color: #ffe066; border-radius: 999px; padding: 2px 10px; }
+  #lb { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+  #lb li { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 8px; background: rgba(255,255,255,.07); border-radius: 10px; padding: 7px 12px; font-size: 15px; }
+  #lb li.me { background: rgba(255,224,102,.18); outline: 1px solid rgba(255,224,102,.55); }
+  #lb .rk { text-align: center; opacity: .8; font-variant-numeric: tabular-nums; }
+  #lb .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #lb .sc { font-weight: bold; color: #ffe066; font-variant-numeric: tabular-nums; }
+  #lbmsg { font-size: 13px; opacity: .75; }
+  #shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; width: 100%; margin-top: 6px; }
+  .card { background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.12); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 4px; align-items: center; cursor: pointer; transition: transform .1s, border-color .1s; }
+  .card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.4); }
+  .card.eq { border-color: #ffe066; background: rgba(255,224,102,.14); }
+  .card.locked { opacity: .65; }
+  .card small { font-size: 12px; opacity: .8; min-height: 32px; line-height: 1.35; }
+  .sw { width: 100%; height: 12px; border-radius: 999px; box-shadow: 0 0 10px rgba(255,255,255,.35); margin-bottom: 2px; }
+  .tag { font-size: 13px; font-weight: bold; background: rgba(0,0,0,.35); border-radius: 999px; padding: 3px 12px; }
+  .eq .tag { background: #ffe066; color: #4a3322; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <div><div id="score">0</div><div id="best">最高分 0</div></div>
+  <div id="right">
+    <div id="lives">❤️❤️❤️</div>
+    <div id="hudcoins"></div>
+    <button id="mute" type="button" aria-label="開關音效">🔊</button>
+  </div>
+</div>
+<div id="combo"></div>
+<div id="panel"><div id="inner">
+  <h1 id="title">🍉 切水果</h1>
+  <p id="msg">滑鼠不用按,直接在畫面上快速揮動就能切水果(手機用手指滑)<br>不要切到 💣,漏掉 3 個水果就結束</p>
+  <div id="account"></div>
+  <button id="start" type="button">開始遊戲</button>
+  <h3>🏆 排行榜 <button id="lbRefresh" class="sec" type="button">重新整理</button></h3>
+  <ol id="lb"></ol>
+  <div id="lbmsg"></div>
+  <h3>🔪 刀具商店(每切一顆水果得 1 枚金幣)</h3>
+  <div id="coinline"></div>
+  <div id="shop"></div>
+</div></div>
+
+<!-- ============================================================
+     Firebase 設定:到 Firebase 主控台 → 專案設定 → 你的應用程式(Web)
+     複製 firebaseConfig,把下面的 YOUR_ 開頭的值換成你自己的。
+     沒填的話遊戲仍可正常玩,只是沒有登入與排行榜。
+     ============================================================ -->
+<script>
+  window.FIREBASE_CONFIG = {
+    apiKey: "AIzaSyAgIdMaIg_MkU5ZsmKNgdXrT8aC5lPWZPw",
+    authDomain: "game-32eae.firebaseapp.com",
+    projectId: "game-32eae",
+    storageBucket: "game-32eae.firebasestorage.app",
+    messagingSenderId: "6676515586",
+    appId: "1:6676515586:web:0a60514cb71de0bb39501b",
+    measurementId: "G-CFPWKYJHR4"
+  };
+</script>
+
+<script type="module">
+const FIREBASE_CONFIG = window.FIREBASE_CONFIG;
+const CONFIGURED = !String(FIREBASE_CONFIG.apiKey).startsWith('YOUR_');
+const FB_VERSION = '10.14.1';
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const elScore = $('score'), elBest = $('best'), elLives = $('lives'), elCombo = $('combo'),
+      elHudCoins = $('hudcoins'), elCoinLine = $('coinline'), panel = $('panel'),
+      elTitle = $('title'), elMsg = $('msg'), btn = $('start'), shop = $('shop'),
+      accountEl = $('account'), lbEl = $('lb'), lbMsg = $('lbmsg'), muteBtn = $('mute');
+
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c);
+  return e;
+}
+
+/* =================== 音效(Web Audio 即時合成,不需要音檔) =================== */
+const Snd = (() => {
+  let ac = null, master = null, noiseBuf = null, muted = false, lastSwoosh = 0;
+  try { muted = localStorage.getItem('slice-mute') === '1'; } catch (e) {}
+
+  function ensure() {
+    if (!ac) {
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return null;
+      ac = new C();
+      master = ac.createGain(); master.gain.value = 0.55; master.connect(ac.destination);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  function tone(freq, dur, o = {}) {
+    if (muted) return; const a = ensure(); if (!a) return;
+    const { type = 'sine', vol = 0.25, to = null, delay = 0 } = o;
+    const t = a.currentTime + delay, osc = a.createOscillator(), g = a.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, t);
+    if (to) osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(master); osc.start(t); osc.stop(t + dur + 0.03);
+  }
+  function noise(dur, o = {}) {
+    if (muted) return; const a = ensure(); if (!a) return;
+    const { type = 'bandpass', f = 1500, to = null, q = 1, vol = 0.25, delay = 0 } = o;
+    const t = a.currentTime + delay, src = a.createBufferSource(), flt = a.createBiquadFilter(), g = a.createGain();
+    src.buffer = noiseBuf; src.loop = true;
+    flt.type = type; flt.Q.value = q; flt.frequency.setValueAtTime(f, t);
+    if (to) flt.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(flt).connect(g).connect(master);
+    src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.03);
+  }
+  const PENTA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5];
+
+  return {
+    unlock() { ensure(); },
+    isMuted: () => muted,
+    toggle() {
+      muted = !muted;
+      try { localStorage.setItem('slice-mute', muted ? '1' : '0'); } catch (e) {}
+      if (!muted) this.click();
+      return muted;
+    },
+    // 揮刀聲:依刀種換音色
+    swoosh(style, dist) {
+      const now = performance.now();
+      if (muted || now - lastSwoosh < 110 || dist < 18) return;
+      lastSwoosh = now;
+      const v = Math.min(0.2, 0.07 + dist / 900);
+      if (style === 'fire') { noise(0.11, { f: 700, to: 1800, q: 0.8, vol: v }); noise(0.05, { type: 'highpass', f: 4000, vol: v * 0.5, delay: 0.03 }); }
+      else if (style === 'ice') { noise(0.1, { type: 'highpass', f: 3000, to: 6500, vol: v * 0.9 }); tone(2600, 0.09, { type: 'triangle', vol: 0.05, to: 3400 }); }
+      else if (style === 'bolt') { noise(0.07, { f: 2500, q: 2, vol: v * 0.8 }); tone(300, 0.07, { type: 'sawtooth', vol: 0.05, to: 1600 }); }
+      else if (style === 'rainbow') { noise(0.09, { f: 1400, to: 3000, vol: v * 0.8 }); tone(600 + Math.random() * 400, 0.12, { vol: 0.06, to: 1500 }); }
+      else noise(0.09, { f: 1200, to: 2800, q: 1.2, vol: v });
+    },
+    launch() { noise(0.28, { f: 300, to: 900, q: 0.7, vol: 0.07 }); },
+    slice() {
+      noise(0.08, { f: 2600, q: 0.9, vol: 0.28 });
+      tone(380 + Math.random() * 260, 0.11, { type: 'triangle', vol: 0.3, to: 120 });
+      noise(0.14, { type: 'lowpass', f: 900, vol: 0.12, delay: 0.02 });
+    },
+    // 多連切:往上爬的音階 + 低音衝擊
+    chain(n) {
+      const k = Math.min(n, 6);
+      tone(110, 0.35, { type: 'sine', vol: 0.4, to: 50 });
+      noise(0.25, { f: 5000, to: 800, vol: 0.18 });
+      for (let i = 0; i < k + 1; i++) tone(PENTA[Math.min(i + 1, PENTA.length - 1)], 0.2, { type: 'triangle', vol: 0.2, delay: i * 0.055 });
+      if (k >= 3) tone(PENTA[k + 1] * 2, 0.45, { type: 'sine', vol: 0.12, delay: (k + 1) * 0.055 });
+    },
+    combo(n) {
+      const k = Math.min(n, 8) - 3;
+      for (let i = 0; i < 3; i++) tone(PENTA[Math.min(k + i, PENTA.length - 1)] * 1.5, 0.16, { vol: 0.14, delay: 0.1 + i * 0.07 });
+    },
+    bomb() {
+      noise(0.7, { type: 'lowpass', f: 2400, to: 90, q: 0.6, vol: 0.55 });
+      tone(140, 0.6, { type: 'sawtooth', vol: 0.4, to: 30 });
+      tone(70, 0.7, { type: 'sine', vol: 0.5, to: 25 });
+    },
+    miss() { tone(330, 0.28, { type: 'square', vol: 0.1, to: 150 }); noise(0.12, { f: 400, vol: 0.1 }); },
+    over() { [440, 370, 311, 247].forEach((f, i) => tone(f, 0.3, { type: 'triangle', vol: 0.22, to: f * 0.9, delay: i * 0.17 })); },
+    record() { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.2, delay: i * 0.1 })); tone(1046.5, 0.6, { vol: 0.15, delay: 0.42 }); },
+    start() { [392, 523.25, 659.25].forEach((f, i) => tone(f, 0.14, { type: 'triangle', vol: 0.2, delay: i * 0.07 })); },
+    coin() { tone(988, 0.08, { type: 'square', vol: 0.12 }); tone(1319, 0.28, { type: 'square', vol: 0.12, delay: 0.08 }); },
+    click() { tone(700, 0.05, { type: 'triangle', vol: 0.15, to: 500 }); },
+    deny() { tone(180, 0.18, { type: 'square', vol: 0.1, to: 120 }); }
+  };
+})();
+
+function syncMuteBtn() { muteBtn.textContent = Snd.isMuted() ? '🔇' : '🔊'; }
+syncMuteBtn();
+muteBtn.addEventListener('click', e => { e.stopPropagation(); Snd.toggle(); syncMuteBtn(); });
+window.addEventListener('pointerdown', () => Snd.unlock(), { once: true });
+
+/* =================== 遊戲資料 =================== */
+const TYPES = [
+  { e: '🍉', c: '#ff4d6d' }, { e: '🍊', c: '#ff9f1c' }, { e: '🍎', c: '#e63946' },
+  { e: '🍋', c: '#ffe066' }, { e: '🍍', c: '#ffd166' }, { e: '🍇', c: '#9d4edd' },
+  { e: '🍓', c: '#ff5c8a' }, { e: '🍑', c: '#ffa07a' }, { e: '🥝', c: '#9ed04a' }
+];
+
+// reach: 判定範圍倍率;bonus: 每顆額外分數;slow: 時間流速(越小水果越慢)
+const KNIVES = [
+  { id: 'fruit',   name: '水果刀', desc: '平凡但可靠',                 price: 0,    reach: 1.0, bonus: 0, slow: 1.0, style: 'plain',   color: '#ffffff', glow: '#9be7ff', width: 9,  sw: 'linear-gradient(90deg,#fff,#9be7ff)' },
+  { id: 'kitchen', name: '菜刀',   desc: '刀身寬厚,判定範圍 +30%',    price: 80,   reach: 1.3, bonus: 0, slow: 1.0, style: 'plain',   color: '#dfe6ea', glow: '#90a4ae', width: 18, sw: 'linear-gradient(90deg,#eceff1,#78909c)' },
+  { id: 'fire',    name: '火焰刀', desc: '留下火焰軌跡,每顆 +1 分',   price: 250,  reach: 1.3, bonus: 1, slow: 1.0, style: 'fire',    color: '#ff9f1c', glow: '#ff6b00', width: 14, sw: 'linear-gradient(90deg,#fff3b0,#ff9f1c,#e63946)' },
+  { id: 'ice',     name: '冰霜刀', desc: '水果慢 20%,每顆 +1 分',     price: 500,  reach: 1.4, bonus: 1, slow: 0.8, style: 'ice',     color: '#e0f7ff', glow: '#4cc9f0', width: 14, sw: 'linear-gradient(90deg,#ffffff,#4cc9f0)' },
+  { id: 'bolt',    name: '雷電刀', desc: '閃電軌跡,判定超大,每顆 +1', price: 900,  reach: 1.8, bonus: 1, slow: 1.0, style: 'bolt',    color: '#fffbe6', glow: '#b388ff', width: 8,  sw: 'linear-gradient(90deg,#fffbe6,#b388ff)' },
+  { id: 'rainbow', name: '彩虹刀', desc: '每顆 +2 分,水果略慢 10%',   price: 1800, reach: 1.8, bonus: 2, slow: 0.9, style: 'rainbow', color: '#fff',    glow: '#fff',    width: 16, sw: 'linear-gradient(90deg,#ff595e,#ffca3a,#8ac926,#1982c4,#6a4c93)' }
+];
+
+/* =================== 存檔(本機 + 雲端) =================== */
+const defaultSave = () => ({ coins: 0, owned: ['fruit'], equipped: 'fruit' });
+let save = defaultSave();
+try { const s = JSON.parse(localStorage.getItem('slice-save')); if (s && s.owned) save = s; } catch (e) {}
+let best = 0;
+try { best = +localStorage.getItem('slice-best') || 0; } catch (e) {}
+const knife = () => KNIVES.find(k => k.id === save.equipped) || KNIVES[0];
+
+const cloud = { ready: false, user: null, auth: null, db: null, A: null, F: null, name: '', cloudBest: 0, rows: null, lbErr: false, error: '', msg: '', hadUser: false, timer: 0 };
+
+function persistLocal() {
+  try { localStorage.setItem('slice-save', JSON.stringify(save)); localStorage.setItem('slice-best', String(best)); } catch (e) {}
+}
+function persist() { persistLocal(); scheduleCloud(); }
+function scheduleCloud() {
+  if (!cloud.user) return;
+  clearTimeout(cloud.timer);
+  cloud.timer = setTimeout(saveCloud, 3000);
+}
+async function saveCloud() {
+  if (!cloud.user || !cloud.ready) return;
+  clearTimeout(cloud.timer); cloud.timer = 0;
+  const { doc, setDoc, serverTimestamp } = cloud.F;
+  try {
+    await setDoc(doc(cloud.db, 'users', cloud.user.uid), {
+      name: cloud.name, coins: save.coins, owned: save.owned, equipped: save.equipped, best, updatedAt: serverTimestamp()
+    });
+  } catch (e) { /* 離線或規則拒絕:下次再存 */ }
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && cloud.timer) saveCloud(); });
+window.addEventListener('pagehide', () => { if (cloud.timer) saveCloud(); });
+
+/* =================== 使用者(Firebase Auth) =================== */
+const defaultName = u => (u.displayName ? u.displayName.slice(0, 12) : '玩家' + u.uid.slice(0, 4));
+
+async function initCloud() {
+  renderAccount(); renderLb();
+  if (!CONFIGURED) return;
+  try {
+    const base = `https://www.gstatic.com/firebasejs/${FB_VERSION}/`;
+    const [appM, authM, fsM] = await Promise.all([
+      import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')
+    ]);
+    const app = appM.initializeApp(FIREBASE_CONFIG);
+    cloud.auth = authM.getAuth(app); cloud.db = fsM.getFirestore(app);
+    cloud.A = authM; cloud.F = fsM; cloud.ready = true;
+    authM.onAuthStateChanged(cloud.auth, onUser);
+    loadLeaderboard();
+  } catch (e) {
+    cloud.error = '無法連線到 Firebase,請檢查網路或設定。目前進度只存在這個瀏覽器。';
+    renderAccount(); renderLb();
+  }
+}
+
+async function onUser(user) {
+  cloud.user = user; cloud.cloudBest = 0; cloud.msg = '';
+  if (!user) {
+    if (cloud.hadUser) {                      // 登出:清掉本機進度,避免下一位使用者沿用
+      save = defaultSave(); best = 0; persistLocal();
+      elBest.textContent = '最高分 0'; refreshCoins(); renderShop();
+    }
+    cloud.hadUser = false; cloud.name = '';
+    renderAccount(); loadLeaderboard(); return;
+  }
+  cloud.hadUser = true;
+  try {
+    const { doc, getDoc } = cloud.F;
+    const [uSnap, sSnap] = await Promise.all([getDoc(doc(cloud.db, 'users', user.uid)), getDoc(doc(cloud.db, 'scores', user.uid))]);
+    if (sSnap.exists()) cloud.cloudBest = sSnap.data().best | 0;
+    if (uSnap.exists()) {                      // 雲端存檔優先
+      const d = uSnap.data();
+      save = { coins: d.coins | 0, owned: Array.isArray(d.owned) && d.owned.length ? d.owned : ['fruit'], equipped: d.equipped || 'fruit' };
+      cloud.name = d.name || defaultName(user);
+      best = Math.max(d.best | 0, cloud.cloudBest);
+    } else {                                   // 第一次登入:帶上本機進度
+      cloud.name = defaultName(user);
+      best = Math.max(best, cloud.cloudBest);
+    }
+    persistLocal(); await saveCloud();
+    elBest.textContent = '最高分 ' + best; refreshCoins(); renderShop();
+  } catch (e) {
+    cloud.msg = '讀取雲端存檔失敗,先使用本機進度。';
+    cloud.name = cloud.name || defaultName(user);
+  }
+  renderAccount(); loadLeaderboard();
+}
+
+async function googleLogin() {
+  if (!cloud.ready) return;
+  Snd.click();
+  const A = cloud.A, provider = new A.GoogleAuthProvider();
+  cloud.msg = '';
+  try {
+    if (cloud.user && cloud.user.isAnonymous) {
+      await A.linkWithPopup(cloud.user, provider);
+      cloud.user = cloud.auth.currentUser; renderAccount();
+    } else await A.signInWithPopup(cloud.auth, provider);
+  } catch (e) {
+    if (e.code === 'auth/credential-already-in-use') {
+      const cred = A.GoogleAuthProvider.credentialFromError(e);
+      try { if (cred) await A.signInWithCredential(cloud.auth, cred); } catch (e2) { cloud.msg = '登入失敗:' + e2.code; }
+    } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
+      cloud.msg = '登入失敗:' + (e.code || '未知錯誤');
+    }
+    renderAccount();
+  }
+}
+async function guestLogin() {
+  if (!cloud.ready) return;
+  Snd.click();
+  try { await cloud.A.signInAnonymously(cloud.auth); }
+  catch (e) { cloud.msg = '訪客登入失敗:' + (e.code || '未知錯誤') + '(請確認已在 Firebase 開啟匿名登入)'; renderAccount(); }
+}
+async function logout() {
+  Snd.click();
+  await saveCloud();
+  try { await cloud.A.signOut(cloud.auth); } catch (e) {}
+}
+async function saveNick(v) {
+  v = v.trim().slice(0, 12);
+  if (!v || !cloud.user) return;
+  Snd.coin();
+  cloud.name = v;
+  await saveCloud();
+  if (cloud.cloudBest > 0) {
+    const { doc, setDoc, serverTimestamp } = cloud.F;
+    try { await setDoc(doc(cloud.db, 'scores', cloud.user.uid), { uid: cloud.user.uid, name: v, best: cloud.cloudBest, updatedAt: serverTimestamp() }); } catch (e) {}
+  }
+  cloud.msg = '暱稱已更新。'; renderAccount(); loadLeaderboard();
+}
+
+function renderAccount() {
+  accountEl.replaceChildren();
+  if (!CONFIGURED) {
+    accountEl.append(h('div', { class: 'hint' }, '排行榜尚未啟用:請把 Firebase 設定貼進 index.html(見 README)。目前進度只存在這個瀏覽器。'));
+    return;
+  }
+  if (cloud.error) { accountEl.append(h('div', { class: 'hint warn' }, cloud.error)); return; }
+  if (!cloud.ready) { accountEl.append(h('div', { class: 'hint' }, '連線中…')); return; }
+  if (!cloud.user) {
+    accountEl.append(
+      h('div', { class: 'row' },
+        h('button', { class: 'sec', type: 'button', onclick: googleLogin }, 'Google 登入'),
+        h('button', { class: 'sec', type: 'button', onclick: guestLogin }, '以訪客遊玩')),
+      h('div', { class: 'hint' }, '登入後分數會上傳排行榜,金幣與刀具也會跟著帳號。'));
+    if (cloud.msg) accountEl.append(h('div', { class: 'hint warn' }, cloud.msg));
+    return;
+  }
+  const u = cloud.user, row = h('div', { class: 'row' });
+  if (u.photoURL && /^https:\/\//.test(u.photoURL)) row.append(h('img', { class: 'av', src: u.photoURL, alt: '', referrerpolicy: 'no-referrer' }));
+  const input = h('input', { id: 'nick', maxlength: '12', value: cloud.name, 'aria-label': '暱稱' });
+  row.append(input,
+    h('button', { class: 'sec', type: 'button', onclick: () => saveNick(input.value) }, '儲存暱稱'),
+    h('button', { class: 'sec', type: 'button', onclick: logout }, '登出'));
+  accountEl.append(row);
+  if (u.isAnonymous) {
+    accountEl.append(h('div', { class: 'row' },
+      h('span', { class: 'tagline' }, '訪客帳號'),
+      h('button', { class: 'sec', type: 'button', onclick: googleLogin }, '綁定 Google(換裝置也能找回進度)')));
+  }
+  if (cloud.msg) accountEl.append(h('div', { class: 'hint' }, cloud.msg));
+}
+
+/* =================== 排行榜(Firestore) =================== */
+async function loadLeaderboard() {
+  if (!cloud.ready) { renderLb(); return; }
+  const { collection, query, orderBy, limit, getDocs } = cloud.F;
+  try {
+    const snap = await getDocs(query(collection(cloud.db, 'scores'), orderBy('best', 'desc'), limit(20)));
+    cloud.rows = snap.docs.map(d => d.data()); cloud.lbErr = false;
+  } catch (e) { cloud.lbErr = true; }
+  renderLb();
+}
+function renderLb() {
+  lbEl.replaceChildren(); lbMsg.textContent = '';
+  if (!CONFIGURED || cloud.error) { lbMsg.textContent = '排行榜尚未啟用(尚未連接 Firebase)。'; return; }
+  if (!cloud.ready || (!cloud.rows && !cloud.lbErr)) { lbMsg.textContent = '載入中…'; return; }
+  if (cloud.lbErr) { lbMsg.textContent = '排行榜讀取失敗,請稍後按「重新整理」。'; return; }
+  if (!cloud.rows.length) { lbMsg.textContent = '還沒有人上榜,成為第一個!'; return; }
+  const medals = ['🥇', '🥈', '🥉'];
+  cloud.rows.forEach((r, i) => {
+    const me = cloud.user && r.uid === cloud.user.uid;
+    lbEl.append(h('li', { class: me ? 'me' : '' },
+      h('span', { class: 'rk' }, i < 3 ? medals[i] : String(i + 1)),
+      h('span', { class: 'nm' }, String(r.name || '玩家') + (me ? '(你)' : '')),
+      h('span', { class: 'sc' }, String(r.best | 0))));
+  });
+}
+async function submitScore(s) {
+  if (!CONFIGURED || !cloud.ready) return 'off';
+  if (!cloud.user) return 'login';
+  if (s <= 0) return 'none';
+  if (s <= cloud.cloudBest) return 'lower';
+  const { doc, setDoc, serverTimestamp } = cloud.F;
+  try {
+    await setDoc(doc(cloud.db, 'scores', cloud.user.uid), { uid: cloud.user.uid, name: cloud.name, best: s, updatedAt: serverTimestamp() });
+    cloud.cloudBest = s;
+    saveCloud(); loadLeaderboard();
+    return 'ok';
+  } catch (e) { return 'fail'; }
+}
+$('lbRefresh').addEventListener('click', () => { Snd.click(); loadLeaderboard(); });
+
+/* =================== 畫面與遊戲 =================== */
+let W, H, dpr, R, G;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  R = Math.max(30, Math.min(52, Math.min(W, H) * 0.075));
+  G = H * 1.35;
+}
+window.addEventListener('resize', resize); resize();
+
+let fruits = [], halves = [], parts = [], trail = [], splats = [];
+let score = 0, lives = 3, playing = false, spawnT = 0, elapsed = 0, shake = 0, earned = 0;
+let comboCount = 0, comboTime = 0, comboHide = 0;
+const LIFE = 200;
+let rings = [], slashes = [], texts = [], flash = 0, slowT = 0;
+let chainN = 0, chainLast = 0, chainPts = [];
+elBest.textContent = '最高分 ' + best;
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function refreshCoins() {
+  elHudCoins.textContent = `🪙 ${save.coins} · ${knife().name}` + (cloud.user && cloud.name ? ' · ' + cloud.name : '');
+  elCoinLine.textContent = `🪙 金幣:${save.coins}`;
+}
+
+function renderShop() {
+  shop.innerHTML = KNIVES.map(k => {
+    const owned = save.owned.includes(k.id), eq = save.equipped === k.id;
+    const locked = !owned && save.coins < k.price;
+    return `<div class="card ${eq ? 'eq' : ''} ${locked ? 'locked' : ''}" data-id="${k.id}">
+      <div class="sw" style="background:${k.sw}"></div><b>${k.name}</b><small>${k.desc}</small>
+      <span class="tag">${eq ? '使用中' : owned ? '裝備' : '🪙 ' + k.price}</span></div>`;
+  }).join('');
+  refreshCoins();
+}
+shop.addEventListener('click', e => {
+  const card = e.target.closest('.card'); if (!card) return;
+  const k = KNIVES.find(x => x.id === card.dataset.id);
+  if (save.owned.includes(k.id)) { save.equipped = k.id; Snd.click(); }
+  else if (save.coins >= k.price) { save.coins -= k.price; save.owned.push(k.id); save.equipped = k.id; Snd.coin(); }
+  else {
+    Snd.deny();
+    card.querySelector('.tag').textContent = '金幣不足';
+    setTimeout(renderShop, 900); return;
+  }
+  persist(); saveCloud(); renderShop();
+});
+
+function spawn() {
+  const bomb = Math.random() < Math.min(0.12 + elapsed * 0.002, 0.25);
+  const x = rand(W * 0.15, W * 0.85);
+  const apex = rand(H * 0.25, H * 0.6);
+  const vy = -Math.sqrt(2 * G * apex);
+  const tFall = -vy / G;
+  const targetX = rand(W * 0.2, W * 0.8);
+  const vx = (targetX - x) / (tFall * 2);
+  fruits.push({
+    x, y: H + R, vx, vy, r: R * (bomb ? 0.95 : rand(0.9, 1.15)),
+    t: bomb ? null : TYPES[Math.floor(Math.random() * TYPES.length)],
+    bomb, rot: 0, vr: rand(-4, 4)
+  });
+}
+function wave() {
+  const n = 1 + Math.floor(Math.random() * Math.min(1 + elapsed / 25, 4));
+  Snd.launch();
+  for (let i = 0; i < n; i++) setTimeout(() => playing && spawn(), i * 130);
+}
+
+function setLives() { elLives.textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives)); }
+function addScore(n) {
+  score += n; elScore.textContent = score;
+  if (score > best) { best = score; elBest.textContent = '最高分 ' + best; try { localStorage.setItem('slice-best', best); } catch (e) {} }
+}
+
+function sliceFruit(f, ang) {
+  f.dead = true;
+  if (f.bomb) { explode(f); return false; }
+  for (const side of [-1, 1]) {
+    const nx = -Math.sin(ang) * side, ny = Math.cos(ang) * side;
+    halves.push({ x: f.x, y: f.y, vx: f.vx + nx * 120 + rand(-30, 30), vy: f.vy + ny * 120 - 60,
+      rot: f.rot, vr: f.vr + side * rand(2, 5), r: f.r, t: f.t, ang, side });
+  }
+  for (let i = 0; i < 16; i++) {
+    const a = Math.random() * Math.PI * 2, s = rand(80, 340);
+    parts.push({ x: f.x, y: f.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80, life: 1, c: f.t.c, sz: rand(2.5, 6) });
+  }
+  splats.push({ x: f.x, y: f.y, r: f.r * rand(0.9, 1.4), c: f.t.c, life: 1 });
+  Snd.slice();
+  addScore(1 + knife().bonus);
+  save.coins++; earned++; persist(); refreshCoins();
+  comboCount++; comboTime = 0.28;
+  const nowT = performance.now();
+  if (nowT - chainLast < 220) { chainN++; chainPts.push({ x: f.x, y: f.y, c: f.t.c }); }
+  else { chainN = 1; chainPts = [{ x: f.x, y: f.y, c: f.t.c }]; }
+  chainLast = nowT;
+  if (chainN >= 2) multiFx(ang);
+  return true;
+}
+
+function explode(f) {
+  shake = 0.5;
+  Snd.bomb();
+  for (let i = 0; i < 40; i++) {
+    const a = Math.random() * Math.PI * 2, s = rand(100, 560);
+    parts.push({ x: f.x, y: f.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, c: Math.random() < .5 ? '#ffb703' : '#fb5607', sz: rand(3, 8) });
+  }
+  gameOver('💥 切到炸彈了!', true);
+}
+
+function segCircle(ax, ay, bx, by, cx, cy, r) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  let t = l2 ? ((cx - ax) * dx + (cy - ay) * dy) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const px = ax + t * dx, py = ay + t * dy;
+  return (px - cx) ** 2 + (py - cy) ** 2 <= r * r;
+}
+
+function emitTrailFx(x, y) {
+  const k = knife();
+  if (k.style === 'fire') {
+    for (let i = 0; i < 2; i++) parts.push({ x: x + rand(-4, 4), y, vx: rand(-30, 30), vy: rand(-140, -40), life: 0.8, c: Math.random() < .5 ? '#ff9f1c' : '#ff4d00', sz: rand(3, 6) });
+  } else if (k.style === 'ice') {
+    parts.push({ x: x + rand(-6, 6), y: y + rand(-6, 6), vx: rand(-20, 20), vy: rand(10, 60), life: 0.9, c: Math.random() < .5 ? '#ffffff' : '#7ae0ff', sz: rand(2, 4.5) });
+  } else if (k.style === 'bolt') {
+    parts.push({ x, y, vx: rand(-200, 200), vy: rand(-200, 200), life: 0.45, c: Math.random() < .5 ? '#fff176' : '#d1b3ff', sz: rand(2, 3.5) });
+  } else if (k.style === 'rainbow') {
+    parts.push({ x, y, vx: rand(-60, 60), vy: rand(-60, 60), life: 0.7, c: `hsl(${Math.floor(rand(0, 360))},100%,60%)`, sz: rand(2.5, 5) });
+  }
+}
+
+function pointerMove(x, y) {
+  const now = performance.now();
+  const last = trail[trail.length - 1];
+  trail.push({ x, y, t: now });
+  if (!last) return;
+  emitTrailFx(x, y);
+  if (!playing) return;
+  const dx = x - last.x, dy = y - last.y, dist = Math.hypot(dx, dy);
+  if (dist < 6) return;
+  Snd.swoosh(knife().style, dist);
+  const ang = Math.atan2(dy, dx), reach = knife().reach;
+  for (const f of fruits) {
+    if (!f.dead && segCircle(last.x, last.y, x, y, f.x, f.y, f.r * 0.9 * reach)) sliceFruit(f, ang);
+  }
+}
+
+const CHAIN_NAMES = ['', '', '雙切!', '三連斬!', '四重奏!'];
+function multiFx(ang) {
+  const n = chainN, pts = chainPts;
+  let cx = 0, cy = 0;
+  for (const p of pts) { cx += p.x; cy += p.y; }
+  cx /= pts.length; cy /= pts.length;
+  const last = pts[pts.length - 1];
+  const col = n >= 5 ? '#ff4dff' : n === 4 ? '#ffd60a' : n === 3 ? '#ff9f1c' : '#7ae0ff';
+
+  Snd.chain(n);
+  flash = Math.max(flash, Math.min(0.55, 0.18 + 0.08 * n));
+  slowT = Math.max(slowT, 0.25 + 0.04 * n);
+  shake = Math.max(shake, 0.22 + 0.06 * n);
+
+  rings.push({ x: last.x, y: last.y, max: R * 2.2, life: 1, c: last.c });
+  rings.push({ x: cx, y: cy, max: R * (3 + n * 1.3), life: 1, c: col });
+
+  const L = Math.max(W, H) * 0.55;
+  slashes.push({ x: cx, y: cy, ang, len: L, w: 5 + n * 1.5, life: 1, c: col });
+  slashes.push({ x: cx, y: cy, ang: ang + Math.PI, len: L, w: 5 + n * 1.5, life: 1, c: col });
+  for (let i = 0; i < n * 3; i++) {
+    slashes.push({ x: cx, y: cy, ang: Math.random() * Math.PI * 2, len: R * rand(3, 6.5), w: 3, life: 1, c: col });
+  }
+
+  const pool = [col, '#ffffff', last.c];
+  for (let i = 0; i < 24 + n * 12; i++) {
+    const a = Math.random() * Math.PI * 2, s = rand(200, 720);
+    parts.push({ x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, c: pool[Math.floor(Math.random() * 3)], sz: rand(2, 5.5) });
+  }
+
+  addScore(n);
+  save.coins += 1; earned += 1; persist(); refreshCoins();
+
+  texts = texts.filter(t => !t.multi);
+  const base = Math.min(W * 0.13, 78);
+  texts.push({ txt: n >= 5 ? '無雙亂舞!!' : CHAIN_NAMES[n], x: cx, y: cy - R * 1.2, size: base * (0.85 + Math.min(n, 5) * 0.08), life: 1, c: col, multi: true });
+  texts.push({ txt: `+${n} 分  +1 🪙`, x: cx, y: cy + R * 0.6, size: base * 0.38, life: 1, c: '#fff', multi: true });
+}
+
+function updateFx(dt) {
+  for (const r of rings) r.life -= dt * 2.2;
+  rings = rings.filter(r => r.life > 0);
+  for (const s of slashes) s.life -= dt * 3.2;
+  slashes = slashes.filter(s => s.life > 0);
+  for (const t of texts) t.life -= dt * 1.1;
+  texts = texts.filter(t => t.life > 0);
+  if (flash > 0) flash -= dt * 2.5;
+}
+
+const pos = e => { const p = e.touches ? e.touches[0] : e; return [p.clientX, p.clientY]; };
+cv.addEventListener('mouseenter', e => { trail = []; pointerMove(...pos(e)); });
+cv.addEventListener('mouseleave', () => { trail = []; });
+cv.addEventListener('mousemove', e => pointerMove(...pos(e)));
+cv.addEventListener('touchstart', e => { e.preventDefault(); trail = []; pointerMove(...pos(e)); }, { passive: false });
+cv.addEventListener('touchmove', e => { e.preventDefault(); pointerMove(...pos(e)); }, { passive: false });
+
+function showCombo(n) {
+  elCombo.textContent = `${n} 連切!+${n}`;
+  elCombo.style.opacity = 1; comboHide = 0.7;
+  Snd.combo(n);
+}
+
+function update(dt) {
+  dt *= playing ? knife().slow : 1;
+  elapsed += dt;
+  if (playing) {
+    spawnT -= dt;
+    if (spawnT <= 0) { wave(); spawnT = Math.max(0.6, 1.5 - elapsed * 0.01) + rand(0, 0.5); }
+  }
+  if (comboTime > 0) {
+    comboTime -= dt;
+    if (comboTime <= 0) {
+      if (comboCount >= 3) { addScore(comboCount); showCombo(comboCount); }
+      comboCount = 0;
+    }
+  }
+  if (comboHide > 0) { comboHide -= dt; if (comboHide <= 0) elCombo.style.opacity = 0; }
+
+  for (const f of fruits) {
+    f.vy += G * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt;
+    if (f.y - f.r > H && f.vy > 0) {
+      f.dead = true;
+      if (!f.bomb && playing) {
+        lives--; setLives(); shake = 0.2;
+        if (lives <= 0) gameOver('漏掉太多水果了', false);
+        else Snd.miss();
+      }
+    }
+  }
+  fruits = fruits.filter(f => !f.dead);
+  for (const hf of halves) { hf.vy += G * dt; hf.x += hf.vx * dt; hf.y += hf.vy * dt; hf.rot += hf.vr * dt; }
+  halves = halves.filter(hf => hf.y - hf.r < H + 20);
+  for (const p of parts) { p.vy += G * 0.5 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 1.4; }
+  parts = parts.filter(p => p.life > 0);
+  for (const s of splats) s.life -= dt * 0.5;
+  splats = splats.filter(s => s.life > 0);
+  if (shake > 0) shake -= dt;
+}
+
+function drawEmoji(e, size) {
+  ctx.font = `${size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(e, 0, size * 0.06);
+}
+
+function drawTrail(now) {
+  trail = trail.filter(p => now - p.t < LIFE);
+  if (trail.length < 2) return;
+  const k = knife();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let i = 1; i < trail.length; i++) {
+    const a = trail[i - 1], b = trail[i], life = Math.max(0, 1 - (now - b.t) / LIFE);
+    ctx.globalAlpha = life;
+    ctx.lineWidth = 2 + k.width * life;
+    ctx.shadowBlur = 16; ctx.shadowColor = k.glow;
+    if (k.style === 'fire') ctx.strokeStyle = life > 0.65 ? '#fff3b0' : life > 0.35 ? '#ff9f1c' : '#e63946';
+    else if (k.style === 'rainbow') { const hh = (i * 28 + now / 4) % 360; ctx.strokeStyle = `hsl(${hh},100%,60%)`; ctx.shadowColor = ctx.strokeStyle; }
+    else ctx.strokeStyle = k.color;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y);
+    if (k.style === 'bolt') {
+      const mx = (a.x + b.x) / 2 + rand(-14, 14), my = (a.y + b.y) / 2 + rand(-14, 14);
+      ctx.lineTo(mx, my);
+    }
+    ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+}
+
+function drawFxBelow() {
+  for (const s of slashes) {
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.ang);
+    ctx.globalAlpha = Math.max(0, s.life);
+    const L = s.len * (1 + (1 - s.life) * 0.6), w = s.w * s.life;
+    const g = ctx.createLinearGradient(0, 0, L, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.12, '#ffffff'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g; ctx.shadowColor = s.c; ctx.shadowBlur = 16;
+    ctx.beginPath(); ctx.moveTo(0, -w); ctx.lineTo(L, 0); ctx.lineTo(0, w); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  for (const r of rings) {
+    ctx.globalAlpha = Math.max(0, r.life);
+    ctx.strokeStyle = r.c; ctx.lineWidth = 2 + 10 * r.life;
+    ctx.shadowColor = r.c; ctx.shadowBlur = 22;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.max * (1 - r.life * r.life), 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+}
+
+function drawFxAbove() {
+  if (slowT > 0) {
+    const a = Math.min(1, slowT / 0.3) * 0.35;
+    const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+    g.addColorStop(0, 'rgba(255,200,80,0)'); g.addColorStop(1, `rgba(255,170,40,${a})`);
+    ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+  }
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${Math.min(1, flash)})`;
+    ctx.fillRect(-20, -20, W + 40, H + 40);
+  }
+  for (const t of texts) {
+    const p = 1 - t.life;
+    const s = p < 0.12 ? 0.3 + (p / 0.12) * 1.1 : 1.4 - Math.min(p, 0.5) * 0.4;
+    const x = Math.max(110, Math.min(W - 110, t.x)), y = t.y - p * 40;
+    ctx.save();
+    ctx.globalAlpha = t.life < 0.3 ? t.life / 0.3 : 1;
+    ctx.translate(x, y); ctx.rotate(-0.06);
+    ctx.font = `bold ${t.size * s}px "PingFang TC","Microsoft JhengHei",sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, t.size * 0.14); ctx.strokeStyle = 'rgba(40,15,0,.9)';
+    ctx.shadowColor = t.c; ctx.shadowBlur = 24;
+    ctx.strokeText(t.txt, 0, 0);
+    ctx.fillStyle = t.c; ctx.fillText(t.txt, 0, 0);
+    ctx.restore();
+  }
+}
+
+function draw() {
+  ctx.save();
+  if (shake > 0) ctx.translate(rand(-8, 8) * shake * 2, rand(-8, 8) * shake * 2);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#4a3322'); g.addColorStop(1, '#2b1d12');
+  ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+  ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.lineWidth = 2;
+  for (let y = 60; y < H; y += 70) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  for (const s of splats) {
+    ctx.globalAlpha = Math.max(0, s.life) * 0.35; ctx.fillStyle = s.c;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  for (const f of fruits) {
+    ctx.save(); ctx.translate(f.x, f.y); ctx.rotate(f.rot);
+    drawEmoji(f.bomb ? '💣' : f.t.e, f.r * 2);
+    ctx.restore();
+  }
+  for (const hf of halves) {
+    ctx.save(); ctx.translate(hf.x, hf.y);
+    ctx.rotate(hf.ang);
+    ctx.beginPath();
+    if (hf.side < 0) ctx.rect(-hf.r * 1.5, -hf.r * 1.5, hf.r * 3, hf.r * 1.5);
+    else ctx.rect(-hf.r * 1.5, 0, hf.r * 3, hf.r * 1.5);
+    ctx.clip();
+    ctx.rotate(-hf.ang + hf.rot);
+    drawEmoji(hf.t.e, hf.r * 2);
+    ctx.restore();
+  }
+  for (const p of parts) {
+    ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.c;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.sz * p.life + 1, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  drawFxBelow();
+  drawTrail(performance.now());
+  drawFxAbove();
+  ctx.restore();
+}
+
+let lastT = performance.now();
+function loop(t) {
+  const raw = Math.min(0.033, (t - lastT) / 1000); lastT = t;
+  const scale = slowT > 0 ? 0.3 : 1;
+  if (slowT > 0) slowT -= raw;
+  update(raw * scale); updateFx(raw); draw();
+  requestAnimationFrame(loop);
+}
+
+function startGame() {
+  Snd.unlock(); Snd.start();
+  fruits = []; halves = []; parts = []; splats = []; trail = [];
+  score = 0; lives = 3; elapsed = 0; spawnT = 0.5; comboCount = 0; comboTime = 0; earned = 0;
+  elScore.textContent = 0; setLives(); refreshCoins();
+  rings = []; slashes = []; texts = []; flash = 0; slowT = 0; chainN = 0; chainPts = [];
+  playing = true; panel.style.display = 'none';
+}
+
+const SUBMIT_TEXT = {
+  ok: '🏆 已更新你在排行榜上的最高分!',
+  lower: '還沒超過你在排行榜上的最高分,再接再厲。',
+  login: '登入後就能把分數上傳排行榜。',
+  fail: '分數上傳失敗,請稍後再試。',
+  slow: '分數上傳中…',
+  off: '', none: ''
+};
+
+function gameOver(reason, bomb) {
+  if (!playing) return;
+  playing = false;
+  persistLocal(); saveCloud();
+  if (bomb) setTimeout(() => Snd.over(), 450); else Snd.over();
+  const isRecord = score >= best && score > 0;
+  const submit = Promise.race([submitScore(score), new Promise(r => setTimeout(() => r('slow'), 4000))]);
+  Promise.all([submit, new Promise(r => setTimeout(r, 700))]).then(([st]) => {
+    elTitle.textContent = '遊戲結束';
+    elMsg.innerHTML = `${reason}<br>得分:<b style="font-size:28px">${score}</b> · 本局獲得 🪙 ${earned}${isRecord ? '<br>🎉 新紀錄!' : ''}`;
+    if (SUBMIT_TEXT[st]) elMsg.append(h('br'), SUBMIT_TEXT[st]);
+    if (isRecord) setTimeout(() => Snd.record(), 250);
+    btn.textContent = '再玩一次';
+    renderShop(); renderAccount(); renderLb();
+    panel.style.display = 'flex';
+  });
+}
+btn.addEventListener('click', startGame);
+
+renderShop();
+initCloud();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
