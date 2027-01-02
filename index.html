@@ -1,0 +1,1942 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<title>切水果</title>
+<style>
+  /* ===== 基本 ===== */
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2b1d12; font-family: "PingFang TC", "Microsoft JhengHei", sans-serif; touch-action: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; touch-action: none; }
+  button { font: inherit; font-weight: bold; font-size: 18px; background: #ff7a45; color: #fff; border: 0; border-radius: 999px; padding: 12px 36px; box-shadow: 0 4px 0 #c24e1d; cursor: pointer; }
+  button:active { transform: translateY(2px); box-shadow: 0 2px 0 #c24e1d; }
+  button.sec { font-size: 14px; padding: 8px 18px; background: rgba(255,255,255,.14); box-shadow: none; border: 1px solid rgba(255,255,255,.25); }
+  button.sec:active { transform: none; background: rgba(255,255,255,.24); }
+  button:focus-visible, input:focus-visible { outline: 2px solid #ffe066; outline-offset: 2px; }
+  input { user-select: text; }
+
+  /* ===== 遊戲中 HUD（Flex／Grid，支援瀏海與 360px 窄螢幕） ===== */
+  #hud { position: fixed; top: 0; left: 0; right: 0; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: start; color: #fff; pointer-events: none; text-shadow: 0 2px 4px rgba(0,0,0,.5);
+         padding: calc(10px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px)); }
+  .hl, .hr { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .hr { align-items: flex-end; text-align: right; }
+  .hc { display: flex; justify-content: center; }
+  #score { font-size: 34px; font-weight: bold; line-height: 1; }
+  #best { font-size: 13px; opacity: .8; }
+  #stage { font-size: 12px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #status { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+  .chip { font-size: 12px; font-weight: bold; padding: 2px 9px; border-radius: 999px; color: #fff; background: rgba(0,0,0,.5); width: fit-content; max-width: 100%; white-space: nowrap; }
+  .chip.freeze { background: rgba(60,160,230,.75); }
+  .chip.frenzy { background: rgba(230,110,20,.8); }
+  #lives { font-size: 22px; letter-spacing: 2px; white-space: nowrap; line-height: 1.15; }
+  #hudcoins { font-size: 13px; opacity: .9; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btns { display: flex; gap: 6px; margin-top: 2px; }
+  .rb { pointer-events: auto; width: 38px; height: 38px; padding: 0; font-size: 17px; line-height: 1; border-radius: 50%; background: rgba(0,0,0,.35); box-shadow: none; border: 1px solid rgba(255,255,255,.25); }
+  .rb:active { transform: none; }
+  #mult { padding: 3px 14px; border-radius: 999px; background: rgba(0,0,0,.45); color: #ffe066; font-weight: bold; font-size: 16px; white-space: nowrap; opacity: 0; transition: opacity .2s; }
+  #mult.on { opacity: 1; }
+  #mult.pop { animation: pop .22s ease-out; }
+  @keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.3); } 100% { transform: scale(1); } }
+  @media (max-width: 400px) {
+    #score { font-size: 30px; }
+    #lives { font-size: 19px; letter-spacing: 1px; }
+    #mult { font-size: 14px; padding: 3px 10px; }
+    .rb { width: 34px; height: 34px; font-size: 15px; }
+  }
+  #combo { z-index: 12; position: fixed; left: 50%; top: calc(22% + env(safe-area-inset-top, 0px)); transform: translateX(-50%); max-width: 92vw; text-align: center; color: #ffe066; font-size: clamp(20px, 6vw, 34px); font-weight: bold; text-shadow: 0 3px 6px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s; pointer-events: none; }
+
+  /* ===== 暫停／倒數 ===== */
+  #pauseLayer { position: fixed; inset: 0; z-index: 8; background: rgba(10,6,2,.62); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: #fff; touch-action: none; }
+  #pauseTitle { font-size: clamp(34px, 12vw, 80px); font-weight: bold; text-shadow: 0 4px 12px rgba(0,0,0,.6); }
+
+  /* ===== 主選單（分頁） ===== */
+  #panel { position: fixed; inset: 0; z-index: 5; display: flex; overflow-y: auto; color: #fff; text-align: center; touch-action: pan-y;
+           padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+           background: radial-gradient(ellipse at 50% 0%, rgba(120,70,20,.55), rgba(10,6,2,.9) 70%); }
+  #inner { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(560px, 100%); padding-block: 8px; }
+  #panel h1 { margin: 0; font-size: 40px; }
+  #panel p { margin: 0; opacity: .88; line-height: 1.6; }
+  #title { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  #title .em { font-size: 1.15em; filter: drop-shadow(0 4px 8px rgba(0,0,0,.4)); animation: bob 2.4s ease-in-out infinite; }
+  #title .gr { background: linear-gradient(90deg, #ffe066, #ff9f1c, #ff5c8a); -webkit-background-clip: text; background-clip: text; color: transparent; letter-spacing: 2px; }
+  @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-6px) rotate(6deg); } }
+  @media (prefers-reduced-motion: reduce) { #title .em { animation: none; } #mult.pop { animation: none; } }
+  #tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%; }
+  .tab { font-size: 14px; padding: 8px 14px; background: rgba(255,255,255,.1); box-shadow: none; border: 1px solid rgba(255,255,255,.2); }
+  .tab:active { transform: none; }
+  .tab[aria-selected="true"] { background: #ffe066; color: #4a3322; border-color: #ffe066; }
+  .tabpanel { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  h3 { margin: 6px 0 0; font-size: 18px; display: flex; align-items: center; gap: 10px; }
+  #account { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+  .av { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(255,255,255,.4); }
+  #nick { font: inherit; font-size: 15px; width: 150px; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.35); color: #fff; }
+  .hint { font-size: 13px; opacity: .78; line-height: 1.5; max-width: 420px; }
+  .hint.warn { color: #ffb3a7; opacity: 1; }
+  .tagline { font-size: 12px; background: rgba(255,224,102,.2); color: #ffe066; border-radius: 999px; padding: 2px 10px; }
+  #submitMsg { min-height: 1.2em; font-size: 14px; }
+  #lb { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+  #lb li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 8px; background: rgba(255,255,255,.07); border-radius: 10px; padding: 7px 12px; font-size: 15px; }
+  #lb li.me { background: rgba(255,224,102,.18); outline: 1px solid rgba(255,224,102,.55); }
+  #lb li.adm { grid-template-columns: 34px minmax(0, 1fr) auto auto; }
+  #lb .rk { text-align: center; opacity: .8; font-variant-numeric: tabular-nums; }
+  #lb .nm, #coinList .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #lb .sc, #coinList .sc { font-weight: bold; color: #ffe066; font-variant-numeric: tabular-nums; }
+  #lbmsg { font-size: 13px; opacity: .78; }
+  .act { display: flex; gap: 4px; }
+  .ib { font-size: 14px; padding: 4px 9px; border-radius: 8px; background: rgba(255,255,255,.12); box-shadow: none; border: 1px solid rgba(255,255,255,.2); line-height: 1.2; }
+  .ib.danger { background: rgba(230,57,70,.35); }
+  .ib:active { transform: none; }
+  input.sc-in { font: inherit; font-size: 14px; padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.35); background: rgba(0,0,0,.4); color: #fff; width: 100px; }
+  #adminBox { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px; border: 1px dashed rgba(255,224,102,.5); border-radius: 14px; background: rgba(255,224,102,.06); }
+  #adminBox input.t { font: inherit; font-size: 15px; padding: 8px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.35); color: #fff; }
+  #anName { width: 150px; } #anScore { width: 110px; } #coinSearch { width: min(260px, 100%); }
+  #adminMsg { font-size: 13px; min-height: 1.2em; }
+  #coinList { list-style: none; margin: 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+  #coinList li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; background: rgba(255,255,255,.07); border-radius: 10px; padding: 6px 12px; font-size: 15px; }
+  #coinList li.more { display: flex; justify-content: center; background: none; }
+  #coinline { font-size: 18px; color: #ffe066; font-weight: bold; }
+  #shop { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; width: 100%; margin-top: 6px; }
+  button.card { background: rgba(255,255,255,.08); color: #fff; border: 2px solid rgba(255,255,255,.12); border-radius: 14px; padding: 10px; box-shadow: none; display: flex; flex-direction: column; gap: 4px; align-items: center; font-size: 15px; transition: transform .1s, border-color .1s; }
+  button.card:hover, button.card:focus-visible { transform: translateY(-2px); border-color: rgba(255,255,255,.45); }
+  button.card:active { transform: none; box-shadow: none; }
+  button.card.eq { border-color: #ffe066; background: rgba(255,224,102,.14); }
+  button.card.locked { opacity: .68; }
+  button.card small { font-size: 12px; font-weight: normal; opacity: .85; min-height: 32px; line-height: 1.35; }
+  canvas.pv { width: 100%; height: 30px; display: block; border-radius: 8px; background: rgba(0,0,0,.28); }
+  .tag { font-size: 13px; font-weight: bold; background: rgba(0,0,0,.35); border-radius: 999px; padding: 3px 12px; }
+  .eq .tag { background: #ffe066; color: #4a3322; }
+  .lv { display: flex; justify-content: space-between; font-weight: bold; font-size: 14px; margin-bottom: 4px; width: 100%; }
+  .bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,.14); overflow: hidden; width: 100%; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffe066, #ff9f1c); border-radius: 999px; }
+  #profile { width: 100%; }
+  #missions { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; text-align: left; width: 100%; }
+  #missions li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; font-size: 14px; background: rgba(255,255,255,.07); border-radius: 10px; padding: 8px 10px; }
+  #missions li .bar { grid-column: 1 / -1; }
+  #missions li.done { opacity: .7; }
+  .rw { color: #ffe066; font-weight: bold; white-space: nowrap; }
+  #achGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; width: 100%; margin-top: 6px; }
+  .ach { background: rgba(255,224,102,.13); border: 1px solid rgba(255,224,102,.45); border-radius: 10px; padding: 8px 10px; font-size: 12px; text-align: left; line-height: 1.4; }
+  .ach b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .ach.lock { background: rgba(255,255,255,.05); border-color: rgba(255,255,255,.12); opacity: .6; }
+
+  /* ===== 確認視窗 ===== */
+  #dlg { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.65); display: flex; align-items: center; justify-content: center; padding: 20px; touch-action: none; }
+  #dlg .box { width: min(420px, 100%); background: #3a2616; color: #fff; border: 1px solid rgba(255,255,255,.2); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px; text-align: left; box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+  #dlg h3 { margin: 0; }
+  #dlg p { margin: 0; font-size: 14px; line-height: 1.6; opacity: .92; }
+  #dlg .row { justify-content: flex-end; margin-top: 6px; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="hl">
+    <div id="score">0</div>
+    <div id="best">最高分 0</div>
+    <div id="stage"></div>
+    <div id="status"></div>
+  </div>
+  <div class="hc"><div id="mult" aria-live="polite"></div></div>
+  <div class="hr">
+    <div id="lives" aria-label="生命">❤️❤️❤️</div>
+    <div id="hudcoins"></div>
+    <div class="btns">
+      <button id="pauseBtn" class="rb" type="button" aria-label="暫停" hidden>⏸</button>
+      <button id="mute" class="rb" type="button" aria-label="開關音效">🔊</button>
+    </div>
+  </div>
+</div>
+<div id="combo" role="status"></div>
+
+<div id="pauseLayer" hidden>
+  <div id="pauseTitle">已暫停</div>
+  <button id="resumeBtn" type="button">繼續</button>
+</div>
+
+<div id="panel"><div id="inner">
+  <h1 id="title"><span class="em">🍉</span><span class="gr">切水果</span></h1>
+  <button id="start" type="button">開始遊戲</button>
+  <div id="tabs" role="tablist" aria-label="主選單">
+    <button class="tab" type="button" role="tab" id="tabbtn-home" data-tab="home" aria-controls="tab-home" aria-selected="true">開始</button>
+    <button class="tab" type="button" role="tab" id="tabbtn-board" data-tab="board" aria-controls="tab-board" aria-selected="false" tabindex="-1">🏆 排行榜</button>
+    <button class="tab" type="button" role="tab" id="tabbtn-quest" data-tab="quest" aria-controls="tab-quest" aria-selected="false" tabindex="-1">📋 任務成就</button>
+    <button class="tab" type="button" role="tab" id="tabbtn-shop" data-tab="shop" aria-controls="tab-shop" aria-selected="false" tabindex="-1">🔪 商店</button>
+    <button class="tab" type="button" role="tab" id="tabbtn-admin" data-tab="admin" aria-controls="tab-admin" aria-selected="false" tabindex="-1" hidden>🛠 管理</button>
+  </div>
+
+  <section class="tabpanel" id="tab-home" role="tabpanel" aria-labelledby="tabbtn-home">
+    <p id="msg">滑鼠不用按，直接在畫面上快速揮動就能切水果（手機用手指滑）<br>不要切到 💣，漏掉 3 個水果就結束<br>🌟金色水果多給金幣 · ❄️冰凍 · 🔥狂熱 · 💖補血 · 連擊越多倍率越高<br>遊戲中按 Esc 或 P 可以暫停</p>
+    <div id="submitMsg" role="status"></div>
+    <div id="account"></div>
+    <div id="syncTag" class="hint" role="status"></div>
+  </section>
+
+  <section class="tabpanel" id="tab-board" role="tabpanel" aria-labelledby="tabbtn-board" hidden>
+    <h3>🏆 排行榜 <button id="lbRefresh" class="sec" type="button">重新整理</button></h3>
+    <ol id="lb"></ol>
+    <div id="lbmsg"></div>
+  </section>
+
+  <section class="tabpanel" id="tab-quest" role="tabpanel" aria-labelledby="tabbtn-quest" hidden>
+    <div id="profile"></div>
+    <h3>📋 今日任務</h3>
+    <ul id="missions"></ul>
+    <h3>🏅 成就 <span id="achCount"></span></h3>
+    <div id="achGrid"></div>
+  </section>
+
+  <section class="tabpanel" id="tab-shop" role="tabpanel" aria-labelledby="tabbtn-shop" hidden>
+    <h3>🔪 刀具商店</h3>
+    <div class="hint">每切一顆水果得 1 枚金幣。點一下刀具就能購買或裝備。</div>
+    <div id="coinline"></div>
+    <div id="shop"></div>
+  </section>
+
+  <section class="tabpanel" id="tab-admin" role="tabpanel" aria-labelledby="tabbtn-admin" hidden>
+    <div id="adminBox">
+      <b>🛠 管理員：新增排行榜玩家</b>
+      <div class="row">
+        <input id="anName" class="t" maxlength="12" placeholder="玩家暱稱" aria-label="玩家暱稱">
+        <input id="anScore" class="t" type="number" min="0" max="1000000" step="1" inputmode="numeric" placeholder="分數" aria-label="分數">
+        <button id="anAdd" class="sec" type="button">新增玩家</button>
+      </div>
+      <div id="adminMsg" role="status"></div>
+      <div class="hint">排行榜每一列右邊的 ✎ 可以修改分數，🗑 可以刪除（要再按一次確認）。</div>
+      <b>🪙 玩家金幣（含自己）</b>
+      <div class="row">
+        <input id="coinSearch" class="t" type="search" placeholder="搜尋已載入的玩家暱稱" aria-label="搜尋玩家">
+        <button id="coinRefresh" class="sec" type="button">重新載入</button>
+      </div>
+      <ul id="coinList"></ul>
+      <div class="hint">只列出登入過並存過檔的玩家，依金幣由多到少，每次載入 25 位。按 ✎ 輸入新的金幣數再按 ✔，對方畫面會立刻更新。</div>
+    </div>
+  </section>
+</div></div>
+
+<div id="dlg" hidden></div>
+
+<!-- ============================================================
+     Firebase 設定：到 Firebase 主控台 → 專案設定 → 你的應用程式（Web）
+     複製 firebaseConfig，把下面的 YOUR_ 開頭的值換成你自己的。
+     沒填的話遊戲仍可正常玩，只是沒有登入與排行榜。
+     ============================================================ -->
+<script>
+  window.FIREBASE_CONFIG = {
+    apiKey: "AIzaSyAgIdMaIg_MkU5ZsmKNgdXrT8aC5lPWZPw",
+    authDomain: "game-32eae.firebaseapp.com",
+    projectId: "game-32eae",
+    storageBucket: "game-32eae.firebasestorage.app",
+    messagingSenderId: "6676515586",
+    appId: "1:6676515586:web:0a60514cb71de0bb39501b",
+    measurementId: "G-CFPWKYJHR4"
+  };
+</script>
+
+<script type="module">
+/* ====================================================================
+   切水果 · 單檔版
+   區塊：0 共用工具 → 1 音效 → 2 遊戲資料 → 3 存檔與雲端 → 4 排行榜與管理員
+         → 5 遊戲（狀態、輸入、機制、繪圖）→ 6 選單與啟動
+   ==================================================================== */
+
+/* =================== 0 共用工具 =================== */
+const FIREBASE_CONFIG = window.FIREBASE_CONFIG;
+const CONFIGURED = !String(FIREBASE_CONFIG.apiKey).startsWith('YOUR_');
+const FB_VERSION = '10.14.1';
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const elScore = $('score'), elBest = $('best'), elLives = $('lives'), elCombo = $('combo'),
+      elHudCoins = $('hudcoins'), elCoinLine = $('coinline'), panel = $('panel'),
+      elTitle = $('title'), elMsg = $('msg'), btn = $('start'), shop = $('shop'),
+      accountEl = $('account'), lbEl = $('lb'), lbMsg = $('lbmsg'), muteBtn = $('mute'),
+      elMult = $('mult'), elStage = $('stage'), elStatus = $('status'),
+      profileEl = $('profile'), missionsEl = $('missions'), achCount = $('achCount'), achGrid = $('achGrid'),
+      pauseBtn = $('pauseBtn'), pauseLayer = $('pauseLayer'), pauseTitle = $('pauseTitle'), resumeBtn = $('resumeBtn'),
+      submitMsg = $('submitMsg'), syncTag = $('syncTag'), dlg = $('dlg'),
+      anName = $('anName'), anScore = $('anScore'), adminMsg = $('adminMsg'),
+      coinList = $('coinList'), coinSearch = $('coinSearch');
+
+// 安全的 DOM 建構：所有文字都走 append(字串) = textContent，不會被當成 HTML
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c);
+  return e;
+}
+const warn = (tag, e) => console.warn('[切水果] ' + tag, (e && (e.code || e.message)) || e);
+const sleep = (ms, v) => new Promise(r => setTimeout(() => r(v), ms));
+const rand = (a, b) => a + Math.random() * (b - a);
+const TAU = Math.PI * 2;
+const clampInt = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.floor(Number(v)) || 0));
+
+// 自製確認視窗（Promise），回傳被按下的按鈕 value
+function askDialog(title, lines, buttons, safeIndex = 0) {
+  return new Promise(resolve => {
+    const prev = document.activeElement;
+    const close = v => {
+      dlg.hidden = true; dlg.replaceChildren();
+      try { if (prev && prev.focus) prev.focus(); } catch (e) {}
+      resolve(v);
+    };
+    const btns = buttons.map(b => h('button', { type: 'button', class: b.primary ? '' : 'sec', onclick: () => close(b.value) }, b.label));
+    dlg.replaceChildren(h('div', { class: 'box', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title },
+      h('h3', {}, title), ...lines.map(t => h('p', {}, t)), h('div', { class: 'row' }, ...btns)));
+    dlg.hidden = false;
+    btns[safeIndex].focus();
+  });
+}
+
+/* =================== 1 音效（Web Audio 即時合成，不需要音檔） =================== */
+const Snd = (() => {
+  let ac = null, master = null, noiseBuf = null, muted = false, lastSwoosh = 0;
+  try { muted = localStorage.getItem('slice-mute') === '1'; } catch (e) {}
+
+  function ensure() {
+    if (!ac) {
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return null;
+      ac = new C();
+      master = ac.createGain(); master.gain.value = 0.7;
+      // 壓縮器：很多音效同時疊加（連斬、狂熱）時不會爆音
+      const comp = ac.createDynamicsCompressor();
+      comp.threshold.value = -16; comp.knee.value = 18; comp.ratio.value = 6; comp.attack.value = 0.003; comp.release.value = 0.2;
+      master.connect(comp); comp.connect(ac.destination);
+      noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
+    if (ac.state === 'suspended') ac.resume();
+    return ac;
+  }
+  function tone(freq, dur, o = {}) {
+    if (muted) return; const a = ensure(); if (!a) return;
+    const { type = 'sine', vol = 0.25, to = null, delay = 0 } = o;
+    const t = a.currentTime + delay, osc = a.createOscillator(), g = a.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, t);
+    if (to) osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g).connect(master); osc.start(t); osc.stop(t + dur + 0.03);
+  }
+  function noise(dur, o = {}) {
+    if (muted) return; const a = ensure(); if (!a) return;
+    const { type = 'bandpass', f = 1500, to = null, q = 1, vol = 0.25, delay = 0 } = o;
+    const t = a.currentTime + delay, src = a.createBufferSource(), flt = a.createBiquadFilter(), g = a.createGain();
+    src.buffer = noiseBuf; src.loop = true;
+    flt.type = type; flt.Q.value = q; flt.frequency.setValueAtTime(f, t);
+    if (to) flt.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(flt).connect(g).connect(master);
+    src.start(t, Math.random() * 0.5); src.stop(t + dur + 0.03);
+  }
+  const PENTA = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5];
+
+  return {
+    unlock() { ensure(); },
+    isMuted: () => muted,
+    toggle() {
+      muted = !muted;
+      try { localStorage.setItem('slice-mute', muted ? '1' : '0'); } catch (e) {}
+      if (!muted) this.click();
+      return muted;
+    },
+    // 揮刀聲:依刀種換音色
+    swoosh(style, dist) {
+      const now = performance.now();
+      if (muted || now - lastSwoosh < 110 || dist < 18) return;
+      lastSwoosh = now;
+      const v = Math.min(0.2, 0.07 + dist / 900);
+      if (style === 'fire') { noise(0.11, { f: 700, to: 1800, q: 0.8, vol: v }); noise(0.05, { type: 'highpass', f: 4000, vol: v * 0.5, delay: 0.03 }); }
+      else if (style === 'ice') { noise(0.1, { type: 'highpass', f: 3000, to: 6500, vol: v * 0.9 }); tone(2600, 0.09, { type: 'triangle', vol: 0.05, to: 3400 }); }
+      else if (style === 'bolt') { noise(0.07, { f: 2500, q: 2, vol: v * 0.8 }); tone(300, 0.07, { type: 'sawtooth', vol: 0.05, to: 1600 }); }
+      else if (style === 'rainbow') { noise(0.09, { f: 1400, to: 3000, vol: v * 0.8 }); tone(600 + Math.random() * 400, 0.12, { vol: 0.06, to: 1500 }); }
+      else noise(0.09, { f: 1200, to: 2800, q: 1.2, vol: v });
+    },
+    launch() { noise(0.28, { f: 300, to: 900, q: 0.7, vol: 0.07 }); },
+    slice() {
+      noise(0.08, { f: 2600, q: 0.9, vol: 0.28 });
+      tone(380 + Math.random() * 260, 0.11, { type: 'triangle', vol: 0.3, to: 120 });
+      noise(0.14, { type: 'lowpass', f: 900, vol: 0.12, delay: 0.02 });
+    },
+    // 多連切:往上爬的音階 + 低音衝擊
+    chain(n) {
+      const k = Math.min(n, 6);
+      tone(110, 0.35, { type: 'sine', vol: 0.4, to: 50 });
+      noise(0.25, { f: 5000, to: 800, vol: 0.18 });
+      for (let i = 0; i < k + 1; i++) tone(PENTA[Math.min(i + 1, PENTA.length - 1)], 0.2, { type: 'triangle', vol: 0.2, delay: i * 0.055 });
+      if (k >= 3) tone(PENTA[k + 1] * 2, 0.45, { type: 'sine', vol: 0.12, delay: (k + 1) * 0.055 });
+    },
+    bomb() {
+      noise(0.7, { type: 'lowpass', f: 2400, to: 90, q: 0.6, vol: 0.55 });
+      tone(140, 0.6, { type: 'sawtooth', vol: 0.4, to: 30 });
+      tone(70, 0.7, { type: 'sine', vol: 0.5, to: 25 });
+    },
+    miss() { tone(330, 0.28, { type: 'square', vol: 0.1, to: 150 }); noise(0.12, { f: 400, vol: 0.1 }); },
+    over(d = 0) { [440, 370, 311, 247].forEach((f, i) => tone(f, 0.3, { type: 'triangle', vol: 0.22, to: f * 0.9, delay: d + i * 0.17 })); },
+    record(d = 0) { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.2, delay: d + i * 0.1 })); tone(1046.5, 0.6, { vol: 0.15, delay: d + 0.42 }); },
+    start() { [392, 523.25, 659.25].forEach((f, i) => tone(f, 0.14, { type: 'triangle', vol: 0.2, delay: i * 0.07 })); },
+    coin() { tone(988, 0.08, { type: 'square', vol: 0.12 }); tone(1319, 0.28, { type: 'square', vol: 0.12, delay: 0.08 }); },
+    click() { tone(700, 0.05, { type: 'triangle', vol: 0.15, to: 500 }); },
+    deny() { tone(180, 0.18, { type: 'square', vol: 0.1, to: 120 }); },
+    mission() { [659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.16, { type: 'triangle', vol: 0.2, delay: i * 0.09 })); },
+    ach() { [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => tone(f, 0.2, { type: 'triangle', vol: 0.2, delay: i * 0.08 })); },
+    gold() { tone(1568, 0.1, { type: 'square', vol: 0.1 }); tone(2093, 0.3, { type: 'triangle', vol: 0.14, delay: 0.07 }); },
+    mult(n) { const f = 440 * Math.pow(1.122, n * 2); tone(f, 0.12, { type: 'square', vol: 0.12 }); tone(f * 1.5, 0.26, { type: 'triangle', vol: 0.16, delay: 0.09 }); },
+    stage() { [392, 523.25, 659.25, 783.99].forEach((f, i) => tone(f, 0.18, { type: 'triangle', vol: 0.2, delay: i * 0.08 })); noise(0.25, { f: 3000, vol: 0.08, delay: 0.3 }); },
+    freeze() { tone(1760, 0.5, { type: 'sine', vol: 0.16, to: 440 }); noise(0.4, { type: 'highpass', f: 5000, vol: 0.12 }); },
+    frenzy() { tone(220, 0.6, { type: 'sawtooth', vol: 0.18, to: 660 }); tone(330, 0.6, { type: 'square', vol: 0.1, to: 990, delay: 0.05 }); },
+    heart() { tone(523.25, 0.15, { type: 'sine', vol: 0.2 }); tone(659.25, 0.15, { type: 'sine', vol: 0.2, delay: 0.1 }); tone(880, 0.4, { type: 'sine', vol: 0.2, delay: 0.2 }); },
+    levelup() { [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568].forEach((f, i) => tone(f, 0.2, { type: 'triangle', vol: 0.2, delay: 0.3 + i * 0.07 })); }
+  };
+})();
+
+/* =================== 2 遊戲資料 =================== */
+const TYPES = [
+  { e: '🍉', c: '#ff4d6d' }, { e: '🍊', c: '#ff9f1c' }, { e: '🍎', c: '#e63946' },
+  { e: '🍋', c: '#ffe066' }, { e: '🍍', c: '#ffd166' }, { e: '🍇', c: '#9d4edd' },
+  { e: '🍓', c: '#ff5c8a' }, { e: '🍑', c: '#ffa07a' }, { e: '🥝', c: '#9ed04a' }
+];
+
+// reach: 判定範圍倍率;bonus: 每顆額外分數;slow: 時間流速(越小水果越慢)
+const KNIVES = [
+  { id: 'fruit',   name: '水果刀', desc: '平凡但可靠',                 price: 0,    reach: 1.0, bonus: 0, slow: 1.0, style: 'plain',   color: '#ffffff', glow: '#9be7ff', width: 9,  sw: 'linear-gradient(90deg,#fff,#9be7ff)' },
+  { id: 'kitchen', name: '菜刀',   desc: '刀身寬厚，判定範圍 +30%',    price: 80,   reach: 1.3, bonus: 0, slow: 1.0, style: 'plain',   color: '#dfe6ea', glow: '#90a4ae', width: 18, sw: 'linear-gradient(90deg,#eceff1,#78909c)' },
+  { id: 'fire',    name: '火焰刀', desc: '留下火焰軌跡，每顆 +1 分',   price: 250,  reach: 1.3, bonus: 1, slow: 1.0, style: 'fire',    color: '#ff9f1c', glow: '#ff6b00', width: 14, sw: 'linear-gradient(90deg,#fff3b0,#ff9f1c,#e63946)' },
+  { id: 'ice',     name: '冰霜刀', desc: '水果慢 20%，每顆 +1 分',     price: 500,  reach: 1.4, bonus: 1, slow: 0.8, style: 'ice',     color: '#e0f7ff', glow: '#4cc9f0', width: 14, sw: 'linear-gradient(90deg,#ffffff,#4cc9f0)' },
+  { id: 'bolt',    name: '雷電刀', desc: '閃電軌跡，判定超大，每顆 +1', price: 900,  reach: 1.8, bonus: 1, slow: 1.0, style: 'bolt',    color: '#fffbe6', glow: '#b388ff', width: 8,  sw: 'linear-gradient(90deg,#fffbe6,#b388ff)' },
+  { id: 'rainbow', name: '彩虹刀', desc: '每顆 +2 分，水果略慢 10%',   price: 1800, reach: 1.8, bonus: 2, slow: 0.9, style: 'rainbow', color: '#fff',    glow: '#fff',    width: 16, sw: 'linear-gradient(90deg,#ff595e,#ffca3a,#8ac926,#1982c4,#6a4c93)' }
+];
+
+
+/* =================== 3 存檔與雲端 =================== */
+const MAX_COINS = 10000000;
+const KNIFE_IDS = new Set(KNIVES.map(k => k.id));
+const defaultStats = () => ({ fruits: 0, melons: 0, golds: 0, powers: 0, freezes: 0, frenzies: 0, chains3: 0, chainMax: 0, streakMax: 0, scoreMax: 0, stageMax: 1, games: 0 });
+const defaultSave = () => ({ coins: 0, owned: ['fruit'], equipped: 'fruit', xp: 0, stats: defaultStats(), ach: {}, daily: null });
+
+// 把任何來源（本機、雲端）的資料整理成合法存檔：去重、過濾不存在的刀具、數值夾在合理範圍
+function normSave(d) {
+  d = d && typeof d === 'object' ? d : {};
+  const b = defaultSave();
+  const st = d.stats && typeof d.stats === 'object' ? d.stats : {};
+  for (const k of Object.keys(b.stats)) b.stats[k] = clampInt(st[k], k === 'stageMax' ? 1 : 0, 1e9);
+  const ach = d.ach && typeof d.ach === 'object' ? d.ach : {};
+  for (const k of Object.keys(ach)) if (ach[k]) b.ach[k] = Number(ach[k]) || 1;
+  const owned = [...new Set((Array.isArray(d.owned) ? d.owned : []).filter(id => KNIFE_IDS.has(id)))];
+  if (!owned.includes('fruit')) owned.unshift('fruit');
+  const dl = d.daily && Array.isArray(d.daily.list) ? d.daily : null;
+  return {
+    coins: clampInt(d.coins, 0, MAX_COINS),
+    owned,
+    equipped: owned.includes(d.equipped) ? d.equipped : 'fruit',
+    xp: clampInt(d.xp, 0, 1e8),
+    stats: b.stats, ach: b.ach,
+    daily: dl ? { date: String(dl.date || ''), list: dl.list.slice(0, 5).map(m => ({ id: String(m.id), target: Math.max(1, +m.target || 1), reward: clampInt(m.reward, 0, 1000), prog: clampInt(m.prog, 0, 1e9), done: !!m.done })) } : null
+  };
+}
+const hasProgress = (s, b) => s.coins > 0 || s.owned.length > 1 || s.xp > 0 || b > 0 || s.stats.games > 0;
+
+// 合併兩份存檔（取較大值／聯集），用在「登入時本機與雲端都有進度」的情況
+function mergeSaves(a, b) {
+  const owned = [...new Set([...a.owned, ...b.owned])];
+  const stats = defaultStats();
+  for (const k of Object.keys(stats)) stats[k] = Math.max(a.stats[k], b.stats[k]);
+  const ach = { ...b.ach };
+  for (const k of Object.keys(a.ach)) ach[k] = Math.min(a.ach[k], ach[k] || a.ach[k]);
+  const today = todayKey();
+  const pick = [a.daily, b.daily].filter(d => d && d.date === today).sort((x, y) => y.list.filter(m => m.done).length - x.list.filter(m => m.done).length)[0];
+  return normSave({ coins: Math.max(a.coins, b.coins), owned, equipped: owned.includes(a.equipped) ? a.equipped : b.equipped, xp: Math.max(a.xp, b.xp), stats, ach, daily: pick || b.daily || a.daily });
+}
+
+let save = defaultSave();
+let best = 0, localOwner = '';
+try { const s = JSON.parse(localStorage.getItem('slice-save')); if (s && s.owned) save = normSave(s); } catch (e) { warn('讀取本機存檔失敗', e); }
+try { best = clampInt(localStorage.getItem('slice-best'), 0, 1000000); localOwner = localStorage.getItem('slice-owner') || ''; } catch (e) {}
+const knife = () => KNIVES.find(k => k.id === save.equipped) || KNIVES[0];
+
+const cloud = {
+  isAdmin: false, adminIds: new Set(), editId: null, delId: null, delTimer: 0, unsub: null,
+  coinsRev: 0, syncedCoins: 0, coinRows: null, coinEdit: null, coinCursor: null, coinMore: false, coinsLoaded: false,
+  ready: false, loading: false, loadFail: false, user: null, lastUid: '', auth: null, db: null, A: null, F: null,
+  name: '', cloudBest: 0, hasScore: false, rows: null, lbErr: false, error: '', msg: '', hadUser: false,
+  timer: 0, fails: 0, sync: ''
+};
+
+// 本機寫入：遊戲中最多每 0.5 秒寫一次（loop 內節流），買刀、結束、切到背景時立即寫
+let localDirty = false;
+function writeLocal() {
+  try {
+    localStorage.setItem('slice-save', JSON.stringify(save));
+    localStorage.setItem('slice-best', String(best));
+    localStorage.setItem('slice-owner', localOwner);
+  } catch (e) { warn('本機存檔失敗（可能是無痕模式或空間已滿）', e); }
+  localDirty = false;
+}
+const persistLocal = writeLocal;
+function persist() { localDirty = true; scheduleCloud(); }
+function backupLocal() {
+  try { localStorage.setItem('slice-backup', JSON.stringify({ uid: cloud.lastUid, at: Date.now(), save, best })); } catch (e) {}
+}
+
+function scheduleCloud(ms = 3000) {
+  if (!cloud.user) return;
+  clearTimeout(cloud.timer);
+  cloud.timer = setTimeout(saveCloud, ms);
+}
+function setSync(s) {
+  cloud.sync = s;
+  const t = !cloud.user ? '' : cloud.loadFail ? '⚠️ 讀取雲端存檔失敗，已暫停雲端存檔，避免覆蓋雲端進度。'
+    : s === 'saving' ? '☁️ 同步中…' : s === 'ok' ? '☁️ 已同步到雲端' : s === 'fail' ? '⚠️ 雲端同步失敗，進度先存在這個瀏覽器，稍後會再試。' : '';
+  syncTag.textContent = t;
+  syncTag.className = 'hint' + (s === 'fail' || cloud.loadFail ? ' warn' : '');
+}
+
+// 管理員改了金幣（coinsRev 變大）：保留玩家這段時間自己賺到／花掉的差額，不要整個蓋掉
+function adoptServerCoins(sd) {
+  const delta = save.coins - cloud.syncedCoins;
+  cloud.coinsRev = sd.coinsRev | 0;
+  save.coins = clampInt((sd.coins | 0) + delta, 0, MAX_COINS);
+  cloud.syncedCoins = sd.coins | 0;
+}
+function afterAdopt() {
+  writeLocal(); refreshCoins(); renderShop();
+  toast('🪙 管理員調整了你的金幣，現在是 ' + save.coins);
+  Snd.coin();
+}
+
+let savingP = null, saveAgain = false;
+function saveCloud() {
+  if (savingP) { saveAgain = true; return savingP; }
+  savingP = doSaveCloud().finally(() => { savingP = null; if (saveAgain) { saveAgain = false; saveCloud(); } });
+  return savingP;
+}
+// 用交易寫入：先讀雲端的 coinsRev，發現管理員改過就先採用，再用 merge 寫入；玩家端永遠不寫 coinsRev
+async function doSaveCloud() {
+  if (!cloud.user || !cloud.ready || cloud.loading || cloud.loadFail) return false;
+  clearTimeout(cloud.timer); cloud.timer = 0;
+  const { doc, runTransaction, serverTimestamp } = cloud.F;
+  const ref = doc(cloud.db, 'users', cloud.user.uid);
+  setSync('saving');
+  try {
+    let sentCoins = 0, adopted = false;
+    await runTransaction(cloud.db, async tx => {
+      const snap = await tx.get(ref);
+      const sd = snap.exists() ? snap.data() : null;
+      if (sd && (sd.coinsRev | 0) > cloud.coinsRev) { adoptServerCoins(sd); adopted = true; }
+      sentCoins = save.coins;
+      tx.set(ref, {
+        name: cloud.name, coins: save.coins, owned: save.owned, equipped: save.equipped, xp: save.xp,
+        stats: save.stats, ach: save.ach, daily: save.daily, best, updatedAt: serverTimestamp()
+      }, { merge: true });
+    });
+    cloud.syncedCoins = sentCoins; cloud.fails = 0;
+    if (adopted) afterAdopt();
+    setSync('ok');
+    return true;
+  } catch (e) {
+    warn('雲端存檔失敗', e);
+    setSync('fail');
+    if (++cloud.fails <= 5) scheduleCloud(15000);
+    return false;
+  }
+}
+function flushAll() {
+  writeLocal();
+  if (cloud.timer) saveCloud();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) flushAll(); });
+window.addEventListener('pagehide', flushAll);
+
+/* ---- 使用者（Firebase Auth） ---- */
+const defaultName = u => (u.displayName ? u.displayName.slice(0, 12) : '玩家' + u.uid.slice(0, 4));
+
+async function initCloud() {
+  renderAccount(); renderLb();
+  if (!CONFIGURED) return;
+  try {
+    const base = `https://www.gstatic.com/firebasejs/${FB_VERSION}/`;
+    const [appM, authM, fsM] = await Promise.all([
+      import(base + 'firebase-app.js'), import(base + 'firebase-auth.js'), import(base + 'firebase-firestore.js')
+    ]);
+    const app = appM.initializeApp(FIREBASE_CONFIG);
+    cloud.auth = authM.getAuth(app); cloud.db = fsM.getFirestore(app);
+    cloud.A = authM; cloud.F = fsM; cloud.ready = true;
+    authM.onAuthStateChanged(cloud.auth, onUser);
+    loadLeaderboard();
+  } catch (e) {
+    warn('無法載入 Firebase', e);
+    cloud.error = '無法連線到 Firebase，請檢查網路或設定。目前進度只存在這個瀏覽器。';
+    renderAccount(); renderLb();
+  }
+}
+
+async function onUser(user) {
+  cloud.user = user; cloud.cloudBest = 0; cloud.hasScore = false; cloud.msg = ''; cloud.loadFail = false;
+  cloud.isAdmin = false; cloud.adminIds = new Set(); cloud.editId = null; cloud.delId = null; clearTimeout(cloud.delTimer);
+  cloud.coinsRev = 0; cloud.syncedCoins = 0; cloud.coinRows = null; cloud.coinEdit = null; cloud.coinCursor = null; cloud.coinsLoaded = false;
+  clearTimeout(cloud.timer); cloud.timer = 0; cloud.fails = 0;
+  if (cloud.unsub) { cloud.unsub(); cloud.unsub = null; }
+  if (!user) {
+    if (cloud.hadUser) {                       // 登出：先備份，再清掉本機進度，避免下一位使用者沿用
+      if (localDirty || cloud.sync === 'fail') backupLocal();
+      save = defaultSave(); best = 0; localOwner = ''; writeLocal();
+      elBest.textContent = '最高分 0'; refreshCoins(); renderShop();
+    }
+    cloud.hadUser = false; cloud.name = ''; cloud.sync = '';
+    setSync(''); syncAdminTab(); renderAccount(); loadLeaderboard(); return;
+  }
+  cloud.hadUser = true; cloud.lastUid = user.uid; cloud.loading = true;
+  renderAccount();
+  try {
+    const { doc, getDoc } = cloud.F;
+    // 管理員：Firestore 裡有 admins/<你的 uid> 這份文件就是管理員（只能在主控台建立）
+    try { cloud.isAdmin = (await getDoc(doc(cloud.db, 'admins', user.uid))).exists(); } catch (e) { cloud.isAdmin = false; }
+    if (cloud.isAdmin) {                       // 管理員可以讀整份名單，用來標示並保護其他管理員
+      try {
+        const { collection, getDocs } = cloud.F;
+        const as = await getDocs(collection(cloud.db, 'admins'));
+        cloud.adminIds = new Set(as.docs.map(d => d.id));
+      } catch (e) { warn('讀取管理員名單失敗', e); cloud.adminIds = new Set([user.uid]); }
+    }
+    const [uSnap, sSnap] = await Promise.all([getDoc(doc(cloud.db, 'users', user.uid)), getDoc(doc(cloud.db, 'scores', user.uid))]);
+    if (sSnap.exists()) { cloud.cloudBest = sSnap.data().best | 0; cloud.hasScore = true; }
+    if (uSnap.exists()) {
+      const d = uSnap.data(), cs = normSave(d), cbest = Math.max(clampInt(d.best, 0, 1000000), cloud.cloudBest);
+      cloud.name = d.name || defaultName(user);
+      cloud.coinsRev = d.coinsRev | 0; cloud.syncedCoins = cs.coins;
+      let choice = 'cloud';
+      // 這台裝置有「還沒歸屬任何帳號」的本機進度，又登入到有雲端存檔的帳號：讓玩家決定，不要無聲覆蓋
+      if (localOwner === '' && hasProgress(save, best) && JSON.stringify(save) !== JSON.stringify(cs)) {
+        choice = await askDialog('這台裝置有本機進度', [
+          `本機：${save.coins} 枚金幣、${save.owned.length} 把刀、最高分 ${best}。`,
+          `雲端：${cs.coins} 枚金幣、${cs.owned.length} 把刀、最高分 ${cbest}。`,
+          '要用哪一份？合併會取金幣、分數、經驗的較大值，並保留兩邊的刀具與成就。'
+        ], [{ label: '合併（建議）', value: 'merge', primary: true }, { label: '使用雲端', value: 'cloud' }, { label: '保留本機（覆蓋雲端）', value: 'local' }]);
+      }
+      if (choice === 'merge') { save = mergeSaves(save, cs); best = Math.max(best, cbest); }
+      else if (choice === 'local') { /* 保留本機，之後 saveCloud 會寫回雲端 */ }
+      else { save = cs; best = cbest; }
+    } else {                                   // 第一次登入：帶上本機進度（若本機是別的帳號留下的，就不要沿用）
+      cloud.name = defaultName(user);
+      if (localOwner && localOwner !== user.uid) { save = defaultSave(); best = 0; }
+      best = Math.max(best, cloud.cloudBest);
+    }
+    localOwner = user.uid; writeLocal();
+    elBest.textContent = '最高分 ' + best; refreshCoins(); renderShop();
+  } catch (e) {
+    warn('讀取雲端存檔失敗', e);
+    cloud.loadFail = true;
+    cloud.msg = '讀取雲端存檔失敗，先使用本機進度（不會上傳，避免覆蓋雲端存檔）。';
+    cloud.name = cloud.name || defaultName(user);
+  }
+  cloud.loading = false;
+  if (!cloud.loadFail) { subscribeOwnDoc(user); saveCloud(); }
+  setSync(cloud.loadFail ? 'fail' : cloud.sync);
+  syncAdminTab(); renderAccount(); loadLeaderboard();
+}
+
+async function googleLogin() {
+  if (!cloud.ready) return;
+  Snd.click();
+  const A = cloud.A, provider = new A.GoogleAuthProvider();
+  cloud.msg = '';
+  try {
+    if (cloud.user && cloud.user.isAnonymous) {
+      await A.linkWithPopup(cloud.user, provider);
+      cloud.user = cloud.auth.currentUser; renderAccount();
+    } else await A.signInWithPopup(cloud.auth, provider);
+  } catch (e) {
+    if (e.code === 'auth/credential-already-in-use') {
+      // 這個 Google 帳號已經有存檔：改登入它。訪客這邊的進度會留在這台裝置，登入時會問你要怎麼處理。
+      const cred = A.GoogleAuthProvider.credentialFromError(e);
+      const guestUid = cloud.user && cloud.user.uid;
+      const ok = await askDialog('這個 Google 帳號已經有存檔', [
+        '要改登入它的話，目前訪客帳號會被丟下（訪客帳號之後無法再登入）。',
+        '本機的進度會先備份；登入後可以選擇合併或保留。'
+      ], [{ label: '取消', value: 'no', primary: true }, { label: '改登入該帳號', value: 'yes' }]);
+      if (ok === 'yes') {
+        try {
+          if (cred) {
+            backupLocal();
+            localOwner = '';                    // 讓登入後的流程把本機進度視為「尚未歸屬」，並跳出合併選項
+            await A.signInWithCredential(cloud.auth, cred);
+          }
+        } catch (e2) { warn('登入失敗', e2); cloud.msg = '登入失敗：' + (e2.code || '未知錯誤'); }
+      } else if (guestUid) { cloud.msg = '已取消，仍是訪客帳號。'; }
+    } else if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
+      warn('Google 登入失敗', e);
+      cloud.msg = '登入失敗：' + (e.code || '未知錯誤');
+    }
+    renderAccount();
+  }
+}
+async function guestLogin() {
+  if (!cloud.ready) return;
+  Snd.click();
+  try { await cloud.A.signInAnonymously(cloud.auth); }
+  catch (e) { warn('訪客登入失敗', e); cloud.msg = '訪客登入失敗：' + (e.code || '未知錯誤') + '（請確認已在 Firebase 開啟匿名登入）'; renderAccount(); }
+}
+async function logout() {
+  Snd.click();
+  if (!cloud.user) return;
+  writeLocal();
+  const ok = await Promise.race([saveCloud(), sleep(3000, false)]);
+  const reasons = [];
+  if (!ok) reasons.push('雲端存檔沒有成功（可能是網路問題或 Firestore 規則），尚未同步的進度登出後會遺失。');
+  if (cloud.user && cloud.user.isAnonymous) reasons.push('訪客帳號登出後無法再登入，進度會永遠找不回來。建議先按「綁定 Google」。');
+  if (reasons.length) {
+    const v = await askDialog('確定要登出嗎？', reasons, [{ label: '取消', value: 'no', primary: true }, { label: '仍要登出', value: 'yes' }]);
+    if (v !== 'yes') { renderAccount(); return; }
+    backupLocal();
+  }
+  try { await cloud.A.signOut(cloud.auth); }
+  catch (e) { warn('登出失敗', e); cloud.msg = '登出失敗，請稍後再試。'; renderAccount(); }
+}
+async function saveNick(v) {
+  v = v.trim().slice(0, 12);
+  if (!v || !cloud.user) return;
+  Snd.coin();
+  cloud.name = v;
+  const okUser = await Promise.race([saveCloud(), sleep(3000, false)]);
+  let okScore = true;
+  if (cloud.hasScore) {                        // 只改排行榜上的暱稱，不碰分數
+    const { doc, updateDoc, serverTimestamp } = cloud.F;
+    try {
+      await Promise.race([
+        updateDoc(doc(cloud.db, 'scores', cloud.user.uid), { name: v, updatedAt: serverTimestamp() }),
+        sleep(3000).then(() => { throw { code: 'timeout' }; })
+      ]);
+    } catch (e) { if (e.code !== 'not-found') { okScore = false; warn('更新排行榜暱稱失敗', e); } }
+  }
+  cloud.msg = okUser && okScore ? '暱稱已更新。' : '暱稱已存在這台裝置，雲端更新失敗，請稍後再試。';
+  renderAccount(); loadLeaderboard();
+}
+
+function renderAccount() {
+  accountEl.replaceChildren();
+  if (!CONFIGURED) {
+    accountEl.append(h('div', { class: 'hint' }, '排行榜尚未啟用：請把 Firebase 設定貼進 index.html（見 README）。目前進度只存在這個瀏覽器。'));
+    return;
+  }
+  if (cloud.error) { accountEl.append(h('div', { class: 'hint warn' }, cloud.error)); return; }
+  if (!cloud.ready) { accountEl.append(h('div', { class: 'hint' }, '連線中…')); return; }
+  if (!cloud.user) {
+    accountEl.append(
+      h('div', { class: 'row' },
+        h('button', { class: 'sec', type: 'button', onclick: googleLogin }, 'Google 登入'),
+        h('button', { class: 'sec', type: 'button', onclick: guestLogin }, '以訪客遊玩')),
+      h('div', { class: 'hint' }, '登入後分數會上傳排行榜，金幣與刀具也會跟著帳號。'));
+    if (cloud.msg) accountEl.append(h('div', { class: 'hint warn' }, cloud.msg));
+    return;
+  }
+  const u = cloud.user, row = h('div', { class: 'row' });
+  if (u.photoURL && /^https:\/\//.test(u.photoURL)) row.append(h('img', { class: 'av', src: u.photoURL, alt: '', referrerpolicy: 'no-referrer' }));
+  const input = h('input', { id: 'nick', maxlength: '12', value: cloud.name, 'aria-label': '暱稱' });
+  row.append(input,
+    h('button', { class: 'sec', type: 'button', onclick: () => saveNick(input.value) }, '儲存暱稱'),
+    h('button', { class: 'sec', type: 'button', onclick: logout }, '登出'));
+  accountEl.append(row);
+  if (cloud.isAdmin) accountEl.append(h('div', { class: 'row' }, h('span', { class: 'tagline' }, '管理員')));
+  if (u.isAnonymous) {
+    accountEl.append(h('div', { class: 'row' },
+      h('span', { class: 'tagline' }, '訪客帳號'),
+      h('button', { class: 'sec', type: 'button', onclick: googleLogin }, '綁定 Google（換裝置也能找回進度）')));
+  }
+  if (cloud.loadFail) accountEl.append(h('button', { class: 'sec', type: 'button', onclick: () => onUser(cloud.user) }, '重新讀取雲端存檔'));
+  if (cloud.msg) accountEl.append(h('div', { class: cloud.loadFail ? 'hint warn' : 'hint' }, cloud.msg));
+}
+
+/* =================== 4 排行榜與管理員 =================== */
+async function loadLeaderboard() {
+  if (!cloud.ready) { renderLb(); return; }
+  const { collection, query, orderBy, limit, getDocs } = cloud.F;
+  try {
+    const snap = await getDocs(query(collection(cloud.db, 'scores'), orderBy('best', 'desc'), limit(20)));
+    cloud.rows = snap.docs.map(d => ({ ...d.data(), _id: d.id })); cloud.lbErr = false;
+  } catch (e) { warn('讀取排行榜失敗', e); cloud.lbErr = true; }
+  renderLb();
+}
+function renderLb() {
+  syncAdminTab();
+  lbEl.replaceChildren(); lbMsg.textContent = '';
+  if (!CONFIGURED || cloud.error) { lbMsg.textContent = '排行榜尚未啟用（尚未連接 Firebase）。'; return; }
+  if (!cloud.ready || (!cloud.rows && !cloud.lbErr)) { lbMsg.textContent = '載入中…'; return; }
+  if (cloud.lbErr) { lbMsg.textContent = '排行榜讀取失敗，請稍後按「重新整理」。'; return; }
+  if (!cloud.rows.length) { lbMsg.textContent = '還沒有人上榜，成為第一個！'; return; }
+  const medals = ['🥇', '🥈', '🥉'];
+  cloud.rows.forEach((r, i) => {
+    const me = cloud.user && r.uid === cloud.user.uid;
+    const adm = cloud.isAdmin, editing = adm && cloud.editId === r._id;
+    const locked = adm && r._id !== cloud.user.uid && cloud.adminIds.has(r._id);   // 其他管理員：不能刪
+    const nm = String(r.name || '玩家') + (me ? '（你）' : '') + (adm && r.manual ? ' · 手動新增' : '') + (adm && cloud.adminIds.has(r._id) ? ' · 管理員' : '');
+    const scEl = editing
+      ? h('input', { class: 'sc-in', type: 'number', min: '0', max: '1000000', step: '1', value: String(r.best | 0), 'aria-label': '分數' })
+      : h('span', { class: 'sc' }, String(r.best | 0));
+    const kids = [h('span', { class: 'rk' }, i < 3 ? medals[i] : String(i + 1)), h('span', { class: 'nm' }, nm), scEl];
+    if (adm) {
+      const act = h('span', { class: 'act' });
+      if (editing) act.append(
+        h('button', { class: 'ib', type: 'button', 'aria-label': '儲存', onclick: () => adminEditScore(r, scEl.value) }, '✔'),
+        h('button', { class: 'ib', type: 'button', 'aria-label': '取消', onclick: () => { cloud.editId = null; renderLb(); } }, '✖'));
+      else act.append(
+        h('button', { class: 'ib', type: 'button', 'aria-label': '修改分數', onclick: () => { cloud.editId = r._id; cloud.delId = null; renderLb(); } }, '✎'),
+        locked
+          ? h('span', { class: 'ib', title: '管理員不能刪除其他管理員', 'aria-label': '管理員不能刪除其他管理員' }, '🔒')
+          : h('button', { class: 'ib danger', type: 'button', 'aria-label': '刪除', onclick: () => adminDelete(r) }, cloud.delId === r._id ? '確定？' : '🗑'));
+      kids.push(act);
+    }
+    lbEl.append(h('li', { class: (me ? 'me ' : '') + (adm ? 'adm' : '') }, ...kids));
+  });
+}
+// 用交易上傳：以雲端最新的分數為準，避免舊分數誤判或把較高的分數蓋掉
+async function submitScore(s) {
+  if (!CONFIGURED || !cloud.ready) return 'off';
+  if (!cloud.user) return 'login';
+  if (s <= 0) return 'none';
+  const { doc, runTransaction, serverTimestamp } = cloud.F;
+  const uid = cloud.user.uid, ref = doc(cloud.db, 'scores', uid);
+  try {
+    const res = await runTransaction(cloud.db, async tx => {
+      const snap = await tx.get(ref);
+      const old = snap.exists() ? snap.data().best | 0 : 0;
+      if (old >= s) return { st: 'lower', best: old };
+      tx.set(ref, { uid, name: cloud.name, best: s, updatedAt: serverTimestamp() });
+      return { st: 'ok', best: s };
+    });
+    cloud.cloudBest = res.best; cloud.hasScore = true;
+    if (res.st === 'ok') { saveCloud(); loadLeaderboard(); }
+    return res.st;
+  } catch (e) { warn('上傳分數失敗', e); return 'fail'; }
+}
+$('lbRefresh').addEventListener('click', () => { Snd.click(); loadLeaderboard(); });
+
+/* ---- 管理員：新增／修改／刪除排行榜玩家 ---- */
+function adminSay(t, bad) { adminMsg.textContent = t; adminMsg.style.color = bad ? '#ffb3a7' : '#b7f0c0'; }
+const validScore = v => v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 1000000;
+
+async function adminAdd() {
+  if (!cloud.isAdmin || !cloud.ready) return;
+  const name = anName.value.trim().slice(0, 12);
+  if (!name) { adminSay('請輸入玩家暱稱。', true); anName.focus(); return; }
+  if (!validScore(anScore.value)) { adminSay('分數要是 0 到 1000000 的整數。', true); anScore.focus(); return; }
+  const s = Math.floor(Number(anScore.value));
+  const { doc, setDoc, serverTimestamp } = cloud.F;
+  const id = 'm_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  try {
+    await setDoc(doc(cloud.db, 'scores', id), { uid: id, name, best: s, updatedAt: serverTimestamp(), manual: true });
+    anName.value = ''; anScore.value = ''; Snd.coin();
+    adminSay('已新增「' + name + '」：' + s + ' 分。');
+    anName.focus();
+  } catch (e) { warn('新增玩家失敗', e); adminSay('新增失敗：' + (e.code || '未知錯誤') + '。請確認已發佈最新的 Firestore 規則。', true); }
+  loadLeaderboard();
+}
+async function adminEditScore(r, v) {
+  if (!cloud.isAdmin) return;
+  if (!validScore(v)) { adminSay('分數要是 0 到 1000000 的整數。', true); return; }
+  const s = Math.floor(Number(v));
+  const { doc, setDoc, serverTimestamp } = cloud.F;
+  const data = { uid: r.uid, name: r.name || '玩家', best: s, updatedAt: serverTimestamp() };
+  if (r.manual) data.manual = true;
+  try {
+    await setDoc(doc(cloud.db, 'scores', r._id), data);
+    cloud.editId = null; Snd.coin();
+    adminSay('已更新「' + data.name + '」的分數。');
+  } catch (e) { warn('修改分數失敗', e); adminSay('更新失敗：' + (e.code || '未知錯誤'), true); }
+  loadLeaderboard();
+}
+async function adminDelete(r) {
+  if (!cloud.isAdmin) return;
+  if (r._id !== cloud.user.uid && cloud.adminIds.has(r._id)) { adminSay('管理員不能刪除其他管理員。', true); return; }
+  if (cloud.delId !== r._id) {                 // 第一次按：變成「確定？」，3 秒內再按才刪
+    cloud.delId = r._id; cloud.editId = null; renderLb();
+    clearTimeout(cloud.delTimer);
+    cloud.delTimer = setTimeout(() => { if (cloud.delId === r._id) { cloud.delId = null; renderLb(); } }, 3000);
+    return;
+  }
+  clearTimeout(cloud.delTimer); cloud.delId = null; Snd.click();
+  const { doc, deleteDoc } = cloud.F;
+  try {
+    await deleteDoc(doc(cloud.db, 'scores', r._id));
+    adminSay('已刪除「' + (r.name || '玩家') + '」。');
+  } catch (e) {
+    warn('刪除失敗', e);
+    adminSay('刪除失敗：' + (e.code === 'permission-denied' ? '沒有權限（管理員不能刪除其他管理員，或 Firestore 規則還沒更新）' : (e.code || '未知錯誤')), true);
+  }
+  loadLeaderboard();
+}
+
+/* ---- 管理員：修改玩家金幣（自己和別人） ---- */
+const validCoins = v => v !== '' && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= MAX_COINS;
+
+// 訂閱自己的存檔：管理員改了金幣（coinsRev 變大）就立刻套用到這個畫面
+function subscribeOwnDoc(user) {
+  if (cloud.unsub) { cloud.unsub(); cloud.unsub = null; }
+  const { doc, onSnapshot } = cloud.F;
+  cloud.unsub = onSnapshot(doc(cloud.db, 'users', user.uid), snap => {
+    if (!snap.exists() || !cloud.user || cloud.user.uid !== user.uid || cloud.loading) return;
+    const d = snap.data();
+    if ((d.coinsRev | 0) <= cloud.coinsRev) return;
+    adoptServerCoins(d); afterAdopt(); scheduleCloud(1000);
+  }, e => warn('訂閱自己的存檔失敗', e));
+}
+
+async function loadCoins(more = false) {
+  if (!cloud.isAdmin || !cloud.ready) return;
+  const { collection, query, orderBy, limit, getDocs, startAfter } = cloud.F;
+  try {
+    const parts = [collection(cloud.db, 'users'), orderBy('coins', 'desc')];
+    if (more && cloud.coinCursor) parts.push(startAfter(cloud.coinCursor));
+    parts.push(limit(25));
+    const snap = await getDocs(query(...parts));
+    const rows = snap.docs.map(d => { const x = d.data(); return { id: d.id, name: String(x.name || '玩家'), coins: x.coins | 0 }; });
+    cloud.coinRows = more && cloud.coinRows ? cloud.coinRows.concat(rows) : rows;
+    if (snap.docs.length) cloud.coinCursor = snap.docs[snap.docs.length - 1];
+    cloud.coinMore = snap.docs.length === 25;
+    cloud.coinsLoaded = true;
+  } catch (e) {
+    warn('讀取玩家金幣失敗', e);
+    if (!more) cloud.coinRows = null;
+    adminSay('讀取玩家金幣失敗：' + (e.code || '未知錯誤') + '。請確認已發佈最新的 Firestore 規則。', true);
+  }
+  renderCoins();
+}
+function renderCoins() {
+  coinList.replaceChildren();
+  if (!cloud.isAdmin || !cloud.coinRows) return;
+  const q = coinSearch.value.trim().toLowerCase();
+  const rows = q ? cloud.coinRows.filter(r => r.name.toLowerCase().includes(q)) : cloud.coinRows;
+  if (!rows.length) coinList.append(h('li', {}, h('span', { class: 'nm' }, q ? '已載入的玩家裡沒有符合的，可以按「載入更多」再找。' : '還沒有玩家存檔。')));
+  for (const r of rows) {
+    const me = cloud.user && r.id === cloud.user.uid, editing = cloud.coinEdit === r.id;
+    const val = editing
+      ? h('input', { class: 'sc-in', type: 'number', min: '0', max: String(MAX_COINS), step: '1', value: String(r.coins), 'aria-label': '金幣' })
+      : h('span', { class: 'sc' }, '🪙 ' + r.coins);
+    const act = h('span', { class: 'act' });
+    if (editing) act.append(
+      h('button', { class: 'ib', type: 'button', 'aria-label': '儲存', onclick: () => adminSetCoins(r, val.value) }, '✔'),
+      h('button', { class: 'ib', type: 'button', 'aria-label': '取消', onclick: () => { cloud.coinEdit = null; renderCoins(); } }, '✖'));
+    else act.append(h('button', { class: 'ib', type: 'button', 'aria-label': '修改金幣', onclick: () => { cloud.coinEdit = r.id; renderCoins(); } }, '✎'));
+    coinList.append(h('li', {}, h('span', { class: 'nm' }, r.name + (me ? '（你）' : '')), val, act));
+  }
+  if (cloud.coinMore) coinList.append(h('li', { class: 'more' }, h('button', { class: 'sec', type: 'button', onclick: () => { Snd.click(); loadCoins(true); } }, '載入更多')));
+}
+// 用交易：以雲端現值為準，coinsRev 用 increment(1)，不會被兩位管理員同時修改互相蓋掉
+async function adminSetCoins(r, v) {
+  if (!cloud.isAdmin) return;
+  if (!validCoins(v)) { adminSay('金幣要是 0 到 ' + MAX_COINS + ' 的整數。', true); return; }
+  const n = Math.floor(Number(v));
+  const { doc, runTransaction, increment } = cloud.F;
+  try {
+    await runTransaction(cloud.db, async tx => {
+      const ref = doc(cloud.db, 'users', r.id), snap = await tx.get(ref);
+      if (!snap.exists()) throw { code: 'not-found' };
+      tx.update(ref, { coins: n, coinsRev: increment(1) });
+    });
+    cloud.coinEdit = null; Snd.coin();
+    const row = cloud.coinRows && cloud.coinRows.find(x => x.id === r.id); if (row) row.coins = n;
+    adminSay('已把「' + r.name + '」的金幣設為 ' + n + '。');
+  } catch (e) {
+    warn('修改金幣失敗', e);
+    adminSay('更新失敗：' + (e.code === 'permission-denied' ? '沒有權限，請確認已發佈最新的 Firestore 規則' : e.code === 'not-found' ? '找不到這位玩家的存檔' : (e.code || '未知錯誤')), true);
+  }
+  renderCoins();
+}
+$('coinRefresh').addEventListener('click', () => { Snd.click(); loadCoins(); });
+coinSearch.addEventListener('input', renderCoins);
+$('anAdd').addEventListener('click', adminAdd);
+for (const el of [anName, anScore]) el.addEventListener('keydown', e => { if (e.key === 'Enter') adminAdd(); });
+
+
+/* =================== 5 遊戲 =================== */
+let W = 0, H = 0, dpr = 1, R = 40, G = 800;
+function resize() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = W * dpr; cv.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  R = Math.max(30, Math.min(52, Math.min(W, H) * 0.075));
+  G = H * 1.35;
+}
+window.addEventListener('resize', resize); resize();
+
+/* ---- 階段主題（背景） ---- */
+const THEMES = [
+  { name: '廚房木桌', top: '#4a3322', bot: '#2b1d12', deco: 'wood' },
+  { name: '月光夜市', top: '#1c2a52', bot: '#0b1226', deco: 'stars' },
+  { name: '夏日海灘', top: '#3a8fb7', bot: '#d9b777', deco: 'sun' },
+  { name: '火山熔岩', top: '#5c1a12', bot: '#1d0806', deco: 'embers' },
+  { name: '星際果園', top: '#3b1d6e', bot: '#0d0524', deco: 'nebula' }
+];
+const themeOf = st => Math.min(Math.floor((st - 1) / 2), THEMES.length - 1);
+const STAGE_SCORE = 80;                        // 每 80 分升一個階段，最高第 10 階段
+const bgStars = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random() * 0.9, s: 0.6 + Math.random() * 1.6, p: Math.random() * TAU }));
+const bgEmbers = Array.from({ length: 36 }, () => ({ x: Math.random(), v: 20 + Math.random() * 50, s: 1.5 + Math.random() * 3, o: Math.random() * 2000, w: Math.random() * TAU }));
+const bgClouds = Array.from({ length: 5 }, (_, i) => ({ y: 0.08 + i * 0.07 + Math.random() * 0.04, s: 0.6 + Math.random() * 0.8, v: 6 + Math.random() * 10, o: Math.random() * 1000 }));
+
+const POWER = {
+  freeze: { e: '❄️', c: '#7ae0ff' },
+  frenzy: { e: '🔥', c: '#ff9f1c' },
+  heart:  { e: '💖', c: '#ff5c8a' }
+};
+
+/* ---- 特效數量上限（效能） ---- */
+const CAP = { parts: 180, splats: 30, rings: 8, slashes: 24, cuts: 16, texts: 16, misses: 6 };
+function pushCap(arr, item, max) { if (arr.length >= max) arr.shift(); arr.push(item); }
+const pushPart = p => pushCap(parts, p, CAP.parts);
+
+// 預先畫好的光暈貼圖（取代昂貴的 shadowBlur）
+const glowCache = new Map();
+function glowSprite(col) {
+  let c = glowCache.get(col);
+  if (!c) {
+    c = document.createElement('canvas'); c.width = c.height = 96;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(48, 48, 2, 48, 48, 48);
+    gr.addColorStop(0, col + 'cc'); gr.addColorStop(1, col + '00');
+    g.fillStyle = gr; g.fillRect(0, 0, 96, 96);
+    glowCache.set(col, c);
+  }
+  return c;
+}
+function drawGlow(x, y, r, col, a = 1) {
+  ctx.globalAlpha = a; ctx.drawImage(glowSprite(col), x - r, y - r, r * 2, r * 2); ctx.globalAlpha = 1;
+}
+
+/* ---- 遊戲狀態 ---- */
+let fruits = [], halves = [], parts = [], trail = [], splats = [], cuts = [], rings = [], slashes = [], texts = [], misses = [];
+let score = 0, lives = 3, playing = false, paused = false, cd = 0, spawnT = 0, shake = 0, earned = 0;
+let streak = 0, mult = 1, stage = 1, frenzyT = 0, freezeT = 0, decoT = 0.3;
+let flash = 0, slowT = 0, slowCd = 0, redFlash = 0;
+let bgPrev = 0, bgCur = 0, bgFade = 1;
+let prevBest = 0, runId = 0, settling = false;
+let sched = [], bannerQ = [], bannerGap = 0, toastT = 0, lsClock = 0, shopTimer = 0;
+let notes = [];
+let chain = { n: 0, t: 0, pts: [] };
+const CHAIN_GAP = 0.22;                         // 同一次揮動：兩顆水果相隔不到 0.22 秒（真實時間）就算連斬
+elBest.textContent = '最高分 ' + best;
+
+// 遊戲時間排程：取代 setTimeout，暫停、結束、重開時都不會殘留
+function later(sec, fn) { sched.push({ t: sec, fn }); }
+function runSched(dt) {
+  for (const s of sched) s.t -= dt;
+  const due = sched.filter(s => s.t <= 0);
+  if (due.length) { sched = sched.filter(s => s.t > 0); for (const s of due) s.fn(); }
+}
+function toast(txt) { elCombo.textContent = txt; elCombo.style.opacity = 1; toastT = 2.5; }
+
+/* =================== 等級、每日任務、成就 =================== */
+const xpFor = L => 40 * (L - 1) * (L - 1);
+const levelOf = xp => 1 + Math.floor(Math.sqrt(Math.max(0, xp) / 40));
+
+function todayKey() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+const hashStr = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; };
+function rng(seed) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+// mode: 'max' 表示取最高值，其餘為累加
+const MISSION_POOL = [
+  { id: 'fruits', text: '切 {n} 顆水果',        stat: 'fruits',    targets: [60, 100, 150], reward: 25 },
+  { id: 'melon',  text: '切 {n} 顆西瓜 🍉',     stat: 'melons',    targets: [10, 20, 30],   reward: 30 },
+  { id: 'streak', text: '連擊達到 {n} 下',       stat: 'streakMax', mode: 'max', targets: [15, 25, 40],   reward: 35 },
+  { id: 'score',  text: '單局拿到 {n} 分',       stat: 'scoreMax',  mode: 'max', targets: [80, 150, 250], reward: 40 },
+  { id: 'chain',  text: '完成 {n} 次三連斬以上', stat: 'chains3',   targets: [3, 5, 8],      reward: 30 },
+  { id: 'gold',   text: '切 {n} 顆金色水果 🌟',  stat: 'golds',     targets: [2, 3, 5],      reward: 40 },
+  { id: 'power',  text: '吃到 {n} 個道具',       stat: 'powers',    targets: [3, 5, 8],      reward: 30 },
+  { id: 'games',  text: '玩 {n} 局遊戲',         stat: 'games',     targets: [3, 4, 5],      reward: 20 }
+];
+const MISSION_BY_ID = Object.fromEntries(MISSION_POOL.map(m => [m.id, m]));
+
+function genDaily(key) {
+  const rnd = rng(hashStr(key));
+  const pool = MISSION_POOL.slice(), list = [];
+  for (let i = 0; i < 3; i++) {
+    const d = pool.splice(Math.floor(rnd() * pool.length), 1)[0];
+    const ti = Math.floor(rnd() * d.targets.length);
+    list.push({ id: d.id, target: d.targets[ti], reward: d.reward + ti * 10, prog: 0, done: false });
+  }
+  return { date: key, list };
+}
+function ensureDaily() {
+  const k = todayKey(), d = save.daily;
+  const ok = d && d.date === k && Array.isArray(d.list) && d.list.length && d.list.every(m => MISSION_BY_ID[m.id] && m.target > 0);
+  if (!ok) save.daily = genDaily(k);
+}
+const ACHS = [
+  { id: 'first',    name: '初試身手', desc: '切下第一顆水果',        reward: 10,  test: s => s.fruits >= 1 },
+  { id: 'f500',     name: '水果殺手', desc: '累計切 500 顆水果',      reward: 50,  test: s => s.fruits >= 500 },
+  { id: 'f5000',    name: '水果忍者', desc: '累計切 5000 顆水果',     reward: 200, test: s => s.fruits >= 5000 },
+  { id: 'streak25', name: '連擊新手', desc: '連擊達 25 下',          reward: 40,  test: s => s.streakMax >= 25 },
+  { id: 'streak100',name: '連擊大師', desc: '連擊達 100 下',         reward: 150, test: s => s.streakMax >= 100 },
+  { id: 'gold10',   name: '淘金客',   desc: '累計切 10 顆金色水果',   reward: 60,  test: s => s.golds >= 10 },
+  { id: 'freeze10', name: '冰雪聰明', desc: '使用冰凍 10 次',        reward: 60,  test: s => s.freezes >= 10 },
+  { id: 'frenzy10', name: '狂熱分子', desc: '啟動狂熱 10 次',        reward: 60,  test: s => s.frenzies >= 10 },
+  { id: 'score300', name: '高分達人', desc: '單局拿到 300 分',        reward: 100, test: s => s.scoreMax >= 300 },
+  { id: 'chain5',   name: '無雙',     desc: '一刀連切 5 顆',          reward: 80,  test: s => s.chainMax >= 5 },
+  { id: 'melon100', name: '西瓜獵人', desc: '累計切 100 顆西瓜',      reward: 70,  test: s => s.melons >= 100 },
+  { id: 'stage5',   name: '登堂入室', desc: '到達第 5 階段',          reward: 80,  test: s => s.stageMax >= 5 },
+  { id: 'collector',name: '收藏家',   desc: '擁有所有刀具',           reward: 150, test: (s, sv) => KNIVES.every(k => sv.owned.includes(k.id)) },
+  { id: 'level10',  name: '十級忍者', desc: '玩家等級達 10',          reward: 150, test: (s, sv) => levelOf(sv.xp) >= 10 }
+];
+
+// 通知：遊戲中用大橫幅（排隊），選單或結算時用小提示或結算清單
+function announce(title, sub, col, note) {
+  notes.push(note);
+  if (settling) return;
+  if (playing) banner(title, sub, col); else toast(note);
+}
+function bump(stat, n = 1) {
+  ensureDaily();
+  save.stats[stat] = (save.stats[stat] | 0) + n;
+  for (const m of save.daily.list) {
+    const d = MISSION_BY_ID[m.id];
+    if (!m.done && d.stat === stat && d.mode !== 'max') progress(m, m.prog + n);
+  }
+  checkAch();
+}
+function noteMax(stat, v) {
+  ensureDaily();
+  if (v > (save.stats[stat] | 0)) save.stats[stat] = v;
+  for (const m of save.daily.list) {
+    const d = MISSION_BY_ID[m.id];
+    if (!m.done && d.stat === stat && d.mode === 'max' && v > m.prog) progress(m, v);
+  }
+  checkAch();
+}
+function progress(m, v) {
+  if (m.done) return;
+  m.prog = Math.min(v, m.target);
+  if (m.prog < m.target) return;
+  m.done = true;
+  const d = MISSION_BY_ID[m.id], label = d.text.replace('{n}', m.target);
+  save.coins += m.reward; earned += m.reward; refreshCoins(); persist();
+  announce('✅ 任務完成', label + ' · +' + m.reward + ' 🪙', '#8ce99a', '✅ 完成任務「' + label + '」+' + m.reward + ' 🪙');
+  Snd.mission();
+}
+function checkAch() {
+  const s = save.stats;
+  for (const a of ACHS) {
+    if (save.ach[a.id]) continue;
+    let ok = false;
+    try { ok = a.test(s, save); } catch (e) { warn('成就判斷錯誤', e); }
+    if (!ok) continue;
+    save.ach[a.id] = Date.now();
+    save.coins += a.reward; earned += a.reward; refreshCoins(); persist();
+    announce('🏅 ' + a.name, a.desc + ' · +' + a.reward + ' 🪙', '#ffd166', '🏅 解鎖成就「' + a.name + '」+' + a.reward + ' 🪙');
+    Snd.ach();
+  }
+}
+
+const barEl = p => { const i = h('i'); i.style.width = Math.round(Math.max(0, Math.min(1, p)) * 100) + '%'; return h('div', { class: 'bar' }, i); };
+function renderProfile() {
+  ensureDaily();
+  const lv = levelOf(save.xp), lo = xpFor(lv), hi = xpFor(lv + 1);
+  profileEl.replaceChildren(
+    h('div', { class: 'lv' }, h('span', {}, '⭐ 等級 ' + lv), h('span', {}, (save.xp - lo) + ' / ' + (hi - lo) + ' XP')),
+    barEl((save.xp - lo) / (hi - lo)));
+  missionsEl.replaceChildren(...save.daily.list.map(m => {
+    const label = MISSION_BY_ID[m.id].text.replace('{n}', m.target);
+    return h('li', { class: m.done ? 'done' : '' },
+      h('span', {}, (m.done ? '✅ ' : '') + label + (m.done ? '' : '　' + m.prog + '／' + m.target)),
+      h('span', { class: 'rw' }, '🪙 ' + m.reward),
+      barEl(m.prog / m.target));
+  }));
+  const got = ACHS.filter(a => save.ach[a.id]).length;
+  achCount.textContent = '（' + got + '／' + ACHS.length + '）';
+  achGrid.replaceChildren(...ACHS.map(a => h('div', { class: 'ach' + (save.ach[a.id] ? '' : ' lock') },
+    h('b', {}, (save.ach[a.id] ? '🏅 ' : '🔒 ') + a.name), a.desc, h('span', { class: 'rw' }, '　🪙 ' + a.reward))));
+}
+
+/* =================== 刀光（遊戲中與商店預覽共用） =================== */
+const LIFE = 200;
+// pts 每一點要有 x、y、l（0～1 的亮度）。不用 shadowBlur：先畫一層半透明粗線當光暈，再畫細的亮線。
+function strokeTrail(c, pts, k, now, ws = 1) {
+  if (pts.length < 2) return;
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const jit = k.style === 'bolt' ? pts.map(() => [rand(-14, 14) * ws, rand(-14, 14) * ws]) : null;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], l = b.l;
+      if (l <= 0) continue;
+      const w = (2 + k.width * l) * ws;
+      if (pass === 0) { c.globalAlpha = l * 0.28; c.lineWidth = w * 2.4; c.strokeStyle = k.glow; }
+      else {
+        c.globalAlpha = l; c.lineWidth = w;
+        if (k.style === 'fire') c.strokeStyle = l > 0.65 ? '#fff3b0' : l > 0.35 ? '#ff9f1c' : '#e63946';
+        else if (k.style === 'rainbow') c.strokeStyle = `hsl(${(i * 28 + now / 4) % 360},100%,60%)`;
+        else c.strokeStyle = k.color;
+      }
+      c.beginPath(); c.moveTo(a.x, a.y);
+      if (jit) c.lineTo((a.x + b.x) / 2 + jit[i][0], (a.y + b.y) / 2 + jit[i][1]);
+      c.lineTo(b.x, b.y); c.stroke();
+    }
+  }
+  c.globalAlpha = 1;
+}
+function drawTrail(now) {
+  trail = trail.filter(p => now - p.t < LIFE);
+  for (const p of trail) p.l = Math.max(0, 1 - (now - p.t) / LIFE);
+  strokeTrail(ctx, trail, knife(), now);
+}
+function emitTrailFx(x, y) {
+  const k = knife();
+  if (k.style === 'fire') {
+    for (let i = 0; i < 2; i++) pushPart({ x: x + rand(-4, 4), y, vx: rand(-30, 30), vy: rand(-140, -40), life: 0.8, c: Math.random() < .5 ? '#ff9f1c' : '#ff4d00', sz: rand(3, 6) });
+  } else if (k.style === 'ice') {
+    pushPart({ x: x + rand(-6, 6), y: y + rand(-6, 6), vx: rand(-20, 20), vy: rand(10, 60), life: 0.9, c: Math.random() < .5 ? '#ffffff' : '#7ae0ff', sz: rand(2, 4.5) });
+  } else if (k.style === 'bolt') {
+    pushPart({ x, y, vx: rand(-200, 200), vy: rand(-200, 200), life: 0.45, c: Math.random() < .5 ? '#fff176' : '#d1b3ff', sz: rand(2, 3.5) });
+  } else if (k.style === 'rainbow') {
+    pushPart({ x, y, vx: rand(-60, 60), vy: rand(-60, 60), life: 0.7, c: `hsl(${Math.floor(rand(0, 360))},100%,60%)`, sz: rand(2.5, 5) });
+  }
+}
+
+/* ---- 商店刀光預覽（只在商店分頁顯示時才跑） ---- */
+let pvOn = false, pvCards = [], pvLast = 0;
+function pvLoop(t) {
+  if (!pvOn) return;
+  if (t - pvLast >= 33) {
+    pvLast = t;
+    for (const { cvs, k } of pvCards) {
+      const c = cvs.getContext('2d'), w = cvs.width, hh = cvs.height, N = 22, pts = [];
+      c.clearRect(0, 0, w, hh);
+      for (let i = 0; i < N; i++) pts.push({ x: 8 + i * (w - 16) / (N - 1), y: hh / 2 + Math.sin(i * 0.55 - t / 260) * (hh * 0.26), l: i / (N - 1) });
+      strokeTrail(c, pts, k, t, 0.5);
+    }
+  }
+  requestAnimationFrame(pvLoop);
+}
+function startPreview() { if (pvOn) return; pvOn = true; requestAnimationFrame(pvLoop); }
+function stopPreview() { pvOn = false; }
+
+/* =================== 商店 =================== */
+function refreshCoins() {
+  elHudCoins.textContent = `🪙 ${save.coins} · ${knife().name}` + (cloud.user && cloud.name ? ' · ' + cloud.name : '');
+  elCoinLine.textContent = `🪙 金幣：${save.coins}`;
+}
+function renderShop() {
+  pvCards = [];
+  shop.replaceChildren(...KNIVES.map(k => {
+    const owned = save.owned.includes(k.id), eq = save.equipped === k.id;
+    const locked = !owned && save.coins < k.price;
+    const label = eq ? '使用中' : owned ? '裝備' : '🪙 ' + k.price;
+    const cvs = h('canvas', { class: 'pv', width: '170', height: '30', 'aria-hidden': 'true' });
+    pvCards.push({ cvs, k });
+    return h('button', { type: 'button', class: 'card' + (eq ? ' eq' : '') + (locked ? ' locked' : ''), 'data-id': k.id, 'aria-label': `${k.name}，${k.desc}，${label}`, onclick: () => buyOrEquip(k) },
+      cvs, h('b', {}, k.name), h('small', {}, k.desc), h('span', { class: 'tag' }, label));
+  }));
+  refreshCoins();
+  renderProfile();
+}
+function buyOrEquip(k) {
+  if (!k) return;
+  if (save.equipped === k.id) return;                       // 已裝備：什麼都不做
+  if (save.owned.includes(k.id)) { save.equipped = k.id; Snd.click(); }
+  else if (save.coins >= k.price) {
+    save.coins -= k.price; save.owned.push(k.id); save.equipped = k.id; Snd.coin();
+    checkAch();
+  } else {
+    Snd.deny();
+    const tag = shop.querySelector(`[data-id="${k.id}"] .tag`);
+    if (tag) {
+      tag.textContent = '金幣不足';
+      clearTimeout(shopTimer);
+      shopTimer = setTimeout(renderShop, 900);
+    }
+    return;
+  }
+  writeLocal(); saveCloud(); renderShop();
+}
+
+/* =================== 出水果 =================== */
+// 機率表是固定的，不會因為「道具效果還在」「滿血」而改變
+function pickKind() {
+  const bombP = Math.min(0.10 + stage * 0.016, 0.27);
+  let r = Math.random();
+  if (r < bombP) return 'bomb';
+  r -= bombP;
+  for (const [k, p] of [['gold', 0.05], ['freeze', 0.025], ['frenzy', 0.025], ['heart', 0.02]]) {
+    if (r < p) return k;
+    r -= p;
+  }
+  return 'fruit';
+}
+function spawn(deco = false) {
+  const kind = deco ? 'fruit' : pickKind();
+  const isFruit = kind === 'fruit' || kind === 'gold';
+  const x = rand(W * 0.15, W * 0.85);
+  const apex = rand(H * 0.42, H * 0.72);                     // 拋射高度：不會只在底部低空掠過
+  const vy = -Math.sqrt(2 * G * apex);
+  const tFall = -vy / G;
+  const vx = (rand(W * 0.2, W * 0.8) - x) / (tFall * 2);
+  fruits.push({
+    x, y: H + R, vx, vy,
+    r: R * (kind === 'bomb' ? 0.95 : kind === 'gold' ? 1.1 : isFruit ? rand(0.9, 1.15) : 1.0),
+    t: isFruit ? TYPES[Math.floor(Math.random() * TYPES.length)] : null,
+    kind, deco, rot: 0, vr: rand(-4, 4)
+  });
+}
+function wave() {
+  const maxN = Math.min(1 + stage * 0.45, 4.5);
+  let n = 1 + Math.floor(Math.random() * maxN);
+  if (frenzyT > 0) n += 2;
+  Snd.launch();
+  for (let i = 0; i < n; i++) later(i * 0.13, () => { if (playing) spawn(); });
+}
+function setLives() { elLives.textContent = '❤️'.repeat(Math.max(0, lives)) + '🖤'.repeat(Math.max(0, 3 - lives)); }
+
+/* ---- 畫面上的字（橫幅排隊，不會被丟掉） ---- */
+function banner(txt, sub, col) { bannerQ.push({ txt, sub, col }); }
+function pumpBanners(dt) {
+  bannerGap -= dt;
+  if (!bannerQ.length || bannerGap > 0) return;
+  const k = texts.filter(t => t.main).length;
+  if (k >= 2) return;
+  const b = bannerQ.shift();
+  const base = Math.min(W * 0.085, 54);
+  const y0 = Math.max(130, H * 0.24) + k * base * 2.1;
+  texts.push({ txt: b.txt, x: W / 2, y: y0, size: base, life: 1, c: b.col || '#ffe066', rate: 0.6, main: true });
+  if (b.sub) texts.push({ txt: b.sub, x: W / 2, y: y0 + base * 0.95, size: Math.max(13, base * 0.4), life: 1, c: '#ffffff', rate: 0.6, mainSub: true });
+  bannerGap = 0.3;
+}
+function popText(x, y, txt, c, size) {
+  if (texts.filter(t => t.pop).length > 12) return;
+  pushCap(texts, { txt, x, y, size, life: 1, c, rate: 1.9, pop: true }, CAP.texts + 8);
+}
+
+/* ---- 連擊倍率／階段 ---- */
+function updateMult() {
+  if (streak >= 3 || mult > 1) { elMult.textContent = streak + ' 連擊' + (mult > 1 ? ' · x' + mult : ''); elMult.classList.add('on'); }
+  else elMult.classList.remove('on');
+}
+const stageLabel = () => '第 ' + stage + ' 階段 · ' + THEMES[themeOf(stage)].name;
+function stageUp(ns) {
+  let reward = 0;
+  for (let s = stage + 1; s <= ns; s++) reward += 5 * s;     // 一次跨好幾階也全部補發
+  stage = ns;
+  const ti = themeOf(ns);
+  if (ti !== bgCur) { bgPrev = bgCur; bgCur = ti; bgFade = 0; }
+  save.coins += reward; earned += reward; refreshCoins(); persist();
+  elStage.textContent = stageLabel();
+  banner('第 ' + ns + ' 階段', THEMES[ti].name + ' · 金幣 +' + reward, '#9be7ff');
+  Snd.stage(); flash = Math.max(flash, 0.25);
+  noteMax('stageMax', ns);
+}
+function addScore(n) {
+  score += n; elScore.textContent = score;
+  if (score > best) { best = score; elBest.textContent = '最高分 ' + best; localDirty = true; }
+  const ns = Math.min(10, 1 + Math.floor(score / STAGE_SCORE));
+  if (playing && ns > stage) stageUp(ns);
+}
+
+/* =================== 切開 =================== */
+// 回傳 false 代表切到炸彈（呼叫端要立刻中斷這一筆劃）
+function sliceFruit(f, ang) {
+  f.dead = true;
+  if (f.kind === 'bomb') { explode(f); return false; }
+  if (POWER[f.kind]) { takePower(f, ang); return true; }
+
+  const gold = f.kind === 'gold';
+  const cut = ang - f.rot;                                    // 切割線在水果自己座標系裡的角度：兩半跟切面一起旋轉
+  for (const side of [-1, 1]) {
+    const nx = -Math.sin(ang) * side, ny = Math.cos(ang) * side;
+    halves.push({ x: f.x, y: f.y, vx: f.vx + nx * 120 + rand(-30, 30), vy: f.vy + ny * 120 - 60,
+      rot: f.rot, vr: f.vr + side * rand(2, 5), r: f.r, t: f.t, cut, side, gold });
+  }
+  const pc = gold ? ['#ffd60a', '#fff4b0', f.t.c] : [f.t.c];
+  for (let i = 0; i < (gold ? 22 : 12); i++) {
+    const a = Math.random() * TAU, s = rand(80, 340);
+    pushPart({ x: f.x, y: f.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 80, life: 1, c: pc[i % pc.length], sz: rand(2.5, 6) });
+  }
+  pushCap(splats, { x: f.x, y: f.y, r: f.r * rand(0.9, 1.4), c: f.t.c, life: 1 }, CAP.splats);
+  pushCap(cuts, { x: f.x, y: f.y, ang, len: f.r * 2.4, life: 1 }, CAP.cuts);
+  Snd.slice(); if (gold) Snd.gold();
+
+  streak++;
+  const nm = Math.min(5, 1 + Math.floor(streak / 10));
+  if (nm > mult) {
+    mult = nm; Snd.mult(nm);
+    banner('x' + nm + ' 連擊倍率！', streak + ' 連擊，分數加成 x' + nm, '#ffd60a');
+    elMult.classList.remove('pop'); void elMult.offsetWidth; elMult.classList.add('pop');   // CSS 動畫，不需要計時器
+  }
+  updateMult();
+
+  const gain = (1 + knife().bonus) * mult * (frenzyT > 0 ? 2 : 1) * (gold ? 5 : 1);
+  addScore(gain);
+  const c = gold ? 6 : 1;
+  save.coins += c; earned += c; persist(); refreshCoins();
+  popText(f.x, f.y - f.r * 0.6, '+' + gain + (gold ? ' 🪙' + c : ''),
+    gold ? '#ffd60a' : mult > 1 || frenzyT > 0 ? '#ffe066' : '#ffffff', 22 + Math.min(mult, 5) * 3 + (gold ? 6 : 0));
+
+  bump('fruits');
+  if (f.t.e === '🍉') bump('melons');
+  if (gold) bump('golds');
+  noteMax('streakMax', streak);
+
+  // 單刀連斬：同一次揮動裡每顆水果相隔不超過 CHAIN_GAP，獎勵在這串結束時發一次
+  const pt = { x: f.x, y: f.y, c: f.t.c };
+  if (chain.n > 0) { chain.n++; chain.pts.push(pt); } else chain = { n: 1, t: CHAIN_GAP, pts: [pt] };
+  chain.t = CHAIN_GAP;
+  if (chain.n >= 2) chainFx(ang);
+  return true;
+}
+
+function takePower(f, ang) {
+  const P = POWER[f.kind];
+  for (let i = 0; i < 22; i++) {
+    const a = Math.random() * TAU, s = rand(120, 440);
+    pushPart({ x: f.x, y: f.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, c: i % 3 ? P.c : '#ffffff', sz: rand(2.5, 6) });
+  }
+  pushCap(rings, { x: f.x, y: f.y, max: R * 3.4, life: 1, c: P.c }, CAP.rings);
+  pushCap(cuts, { x: f.x, y: f.y, ang, len: f.r * 2.6, life: 1 }, CAP.cuts);
+  flash = Math.max(flash, 0.2);
+  bump('powers');
+  if (f.kind === 'freeze') {
+    freezeT = 5; Snd.freeze(); bump('freezes');
+    banner('❄️ 冰凍！', '時間變慢 5 秒', '#9be7ff');
+  } else if (f.kind === 'frenzy') {
+    frenzyT = 8; Snd.frenzy(); bump('frenzies'); spawnT = Math.min(spawnT, 0.2);
+    banner('🔥 狂熱時間！', '8 秒內分數 x2，水果大噴發', '#ffb347');
+  } else {
+    Snd.heart();
+    if (lives < 3) { lives++; setLives(); banner('💖 恢復生命', '', '#ff8fb1'); }
+    else {                                                    // 滿血：改給小獎勵
+      addScore(10); save.coins += 3; earned += 3; persist(); refreshCoins();
+      popText(f.x, f.y - f.r, '💖 +10 分 +3 🪙', '#ff8fb1', 24);
+    }
+  }
+}
+
+function explode(f) {
+  shake = 0.5;
+  Snd.bomb();
+  for (let i = 0; i < 36; i++) {
+    const a = Math.random() * TAU, s = rand(100, 560);
+    pushPart({ x: f.x, y: f.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, c: Math.random() < .5 ? '#ffb703' : '#fb5607', sz: rand(3, 8) });
+  }
+  gameOver('💥 切到炸彈了！', true);
+}
+
+function segCircle(ax, ay, bx, by, cx, cy, r) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  let t = l2 ? ((cx - ax) * dx + (cy - ay) * dy) / l2 : 0;
+  t = Math.max(0, Math.min(1, t));
+  const px = ax + t * dx, py = ay + t * dy;
+  return (px - cx) ** 2 + (py - cy) ** 2 <= r * r;
+}
+
+/* =================== 輸入（Pointer Events，只追蹤一根手指） =================== */
+let activeId = null;
+function pointerMove(x, y) {
+  if (playing && (paused || cd > 0)) { trail = []; return; }
+  const now = performance.now(), last = trail[trail.length - 1];
+  trail.push({ x, y, t: now, l: 1 });
+  if (trail.length > 40) trail.shift();
+  if (!last) return;
+  emitTrailFx(x, y);
+  if (!playing) return;
+  const dx = x - last.x, dy = y - last.y, dist = Math.hypot(dx, dy);
+  if (dist < 6) return;
+  Snd.swoosh(knife().style, dist);
+  const ang = Math.atan2(dy, dx), reach = knife().reach;
+  for (const f of fruits) {
+    if (f.dead || f.deco) continue;
+    if (segCircle(last.x, last.y, x, y, f.x, f.y, f.r * 0.9 * reach)) {
+      if (!sliceFruit(f, ang)) break;                          // 切到炸彈：這一筆劃立刻結束，不再切水果、賺金幣
+    }
+  }
+}
+function releasePointer() { activeId = null; trail = []; endChain(); }
+cv.addEventListener('pointerdown', e => {
+  if (activeId !== null && activeId !== e.pointerId) return;
+  activeId = e.pointerId; trail = [];
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
+  pointerMove(e.clientX, e.clientY);
+});
+cv.addEventListener('pointermove', e => {
+  if (activeId === null) { if (e.pointerType === 'mouse') { activeId = e.pointerId; trail = []; } else return; }
+  if (e.pointerId !== activeId) return;
+  const evs = (e.getCoalescedEvents && e.getCoalescedEvents()) || [];
+  for (const ev of (evs.length ? evs : [e])) pointerMove(ev.clientX, ev.clientY);
+});
+cv.addEventListener('pointerup', e => { if (e.pointerId === activeId && e.pointerType !== 'mouse') releasePointer(); });
+cv.addEventListener('pointercancel', e => { if (e.pointerId === activeId) releasePointer(); });
+cv.addEventListener('pointerleave', e => { if (e.pointerId === activeId && e.pointerType === 'mouse') releasePointer(); });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+
+/* =================== 單刀連斬特效與獎勵 =================== */
+const CHAIN_NAMES = ['', '', '雙切！', '三連斬！', '四重奏！'];
+function chainFx(ang) {
+  const n = chain.n, pts = chain.pts;
+  let cx = 0, cy = 0;
+  for (const p of pts) { cx += p.x; cy += p.y; }
+  cx /= pts.length; cy /= pts.length;
+  const last = pts[pts.length - 1];
+  const col = n >= 5 ? '#ff4dff' : n === 4 ? '#ffd60a' : n === 3 ? '#ff9f1c' : '#7ae0ff';
+  Snd.chain(n);
+  flash = Math.max(flash, Math.min(0.4, 0.12 + 0.05 * n));
+  shake = Math.max(shake, 0.18 + 0.04 * n);
+  if (n >= 3 && slowCd <= 0) { slowT = 0.12 + 0.03 * Math.min(n, 6); slowCd = 1.5; }   // 短暫慢動作，且有冷卻，不會一直拖慢節奏
+  pushCap(rings, { x: last.x, y: last.y, max: R * 2.2, life: 1, c: last.c }, CAP.rings);
+  pushCap(rings, { x: cx, y: cy, max: R * (3 + n * 1.2), life: 1, c: col }, CAP.rings);
+  const L = Math.max(W, H) * 0.55;
+  pushCap(slashes, { x: cx, y: cy, ang, len: L, w: 5 + n * 1.5, life: 1, c: col }, CAP.slashes);
+  pushCap(slashes, { x: cx, y: cy, ang: ang + Math.PI, len: L, w: 5 + n * 1.5, life: 1, c: col }, CAP.slashes);
+  for (let i = 0; i < Math.min(n, 5) * 2; i++) pushCap(slashes, { x: cx, y: cy, ang: Math.random() * TAU, len: R * rand(3, 6), w: 3, life: 1, c: col }, CAP.slashes);
+  const pool = [col, '#ffffff', last.c];
+  for (let i = 0; i < 16 + n * 6; i++) {
+    const a = Math.random() * TAU, s = rand(200, 700);
+    pushPart({ x: cx, y: cy, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, c: pool[i % 3], sz: rand(2, 5.5) });
+  }
+  texts = texts.filter(t => !t.multi);
+  const base = Math.min(W * 0.12, 72);
+  texts.push({ txt: n >= 5 ? '無雙亂舞！！' : CHAIN_NAMES[n], x: cx, y: cy - R * 1.2, size: base * (0.85 + Math.min(n, 5) * 0.08), life: 1, c: col, multi: true });
+}
+// 這一串連斬結束（停頓超過 CHAIN_GAP、手指離開、暫停或遊戲結束）：只發一次獎勵
+function endChain() {
+  const n = chain.n, pts = chain.pts;
+  chain = { n: 0, t: 0, pts: [] };
+  if (n < 2 || !playing) return;
+  const bonus = Math.min(40, n * (n - 1));                     // 2→2、3→6、4→12、5→20，最多 40
+  addScore(bonus);
+  save.coins += 1; earned += 1; persist(); refreshCoins();
+  if (n >= 3) bump('chains3');
+  noteMax('chainMax', n);
+  let cx = 0, cy = 0; for (const p of pts) { cx += p.x; cy += p.y; }
+  popText(cx / pts.length, cy / pts.length + R * 0.4, `連斬 +${bonus} 分 +1 🪙`, '#ffffff', 22);
+}
+
+function updateFx(dt) {
+  for (const r of rings) r.life -= dt * 2.2;
+  rings = rings.filter(r => r.life > 0);
+  for (const s of slashes) s.life -= dt * 3.2;
+  slashes = slashes.filter(s => s.life > 0);
+  for (const c of cuts) c.life -= dt * 6;
+  cuts = cuts.filter(c => c.life > 0);
+  for (const t of texts) t.life -= dt * (t.rate || 1.1);
+  texts = texts.filter(t => t.life > 0);
+  for (const m of misses) m.life -= dt * 1.3;
+  misses = misses.filter(m => m.life > 0);
+  if (flash > 0) flash -= dt * 2.5;
+  if (redFlash > 0) redFlash -= dt * 2.2;
+}
+
+function update(dt) {
+  dt *= playing ? knife().slow * (freezeT > 0 ? 0.4 : 1) : 1;
+  if (playing) {
+    runSched(dt);
+    spawnT -= dt;
+    if (spawnT <= 0) { wave(); spawnT = (Math.max(0.5, 1.5 - stage * 0.08) + rand(0, 0.5)) * (frenzyT > 0 ? 0.4 : 1); }
+  } else {                                                    // 標題畫面：背景飄一些裝飾水果
+    decoT -= dt;
+    if (decoT <= 0 && fruits.length < 14) { spawn(true); decoT = rand(0.45, 1.0); }
+  }
+  for (const f of fruits) {
+    f.vy += G * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt;
+    if (f.y - f.r > H && f.vy > 0) {
+      f.dead = true;
+      if ((f.kind === 'fruit' || f.kind === 'gold') && !f.deco && playing) {
+        lives--; setLives(); shake = 0.2;
+        streak = 0; mult = 1; updateMult();
+        redFlash = 0.6;
+        pushCap(misses, { x: Math.max(24, Math.min(W - 24, f.x)), life: 1 }, CAP.misses);   // 漏掉的位置打一個紅色 ✕
+        if (lives <= 0) gameOver('漏掉太多水果了', false);
+        else Snd.miss();
+      }
+    }
+  }
+  fruits = fruits.filter(f => !f.dead);
+  for (const hf of halves) { hf.vy += G * dt; hf.x += hf.vx * dt; hf.y += hf.vy * dt; hf.rot += hf.vr * dt; }
+  halves = halves.filter(hf => hf.y - hf.r < H + 20);
+  for (const p of parts) { p.vy += G * 0.5 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt * 1.4; }
+  parts = parts.filter(p => p.life > 0);
+  for (const s of splats) s.life -= dt * 0.5;
+  splats = splats.filter(s => s.life > 0);
+  if (shake > 0) shake -= dt;
+}
+
+/* =================== 繪圖 =================== */
+function drawEmoji(e, size) {
+  ctx.font = `${size}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(e, 0, size * 0.06);
+}
+function drawFxBelow() {
+  for (const s of slashes) {
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.ang);
+    const L = s.len * (1 + (1 - s.life) * 0.6), w = s.w * s.life;
+    ctx.globalAlpha = Math.max(0, s.life) * 0.35; ctx.fillStyle = s.c;       // 光暈：較寬的半透明色塊
+    ctx.beginPath(); ctx.moveTo(0, -w * 2.2); ctx.lineTo(L, 0); ctx.lineTo(0, w * 2.2); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = Math.max(0, s.life);
+    const g = ctx.createLinearGradient(0, 0, L, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.12, '#ffffff'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(0, -w); ctx.lineTo(L, 0); ctx.lineTo(0, w); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
+  for (const r of rings) {
+    const rad = r.max * (1 - r.life * r.life);
+    ctx.globalAlpha = Math.max(0, r.life) * 0.35; ctx.strokeStyle = r.c; ctx.lineWidth = 4 + 16 * r.life;
+    ctx.beginPath(); ctx.arc(r.x, r.y, rad, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = Math.max(0, r.life); ctx.lineWidth = 2 + 7 * r.life;
+    ctx.beginPath(); ctx.arc(r.x, r.y, rad, 0, TAU); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+function edgeGlow(rgb, a) {
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.78);
+  g.addColorStop(0, `rgba(${rgb},0)`); g.addColorStop(1, `rgba(${rgb},${a})`);
+  ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+}
+function drawTexts() {
+  const top = 70, font = s => `bold ${s}px "PingFang TC","Microsoft JhengHei",sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  for (const t of texts) {
+    const p = 1 - t.life;
+    ctx.save();
+    let size = t.size, py;
+    if (!t.pop) size = t.size * (p < 0.12 ? 0.3 + (p / 0.12) * 1.1 : 1.4 - Math.min(p, 0.5) * 0.4);
+    ctx.font = font(size);
+    const w = ctx.measureText(t.txt).width;                    // 依實際寬度夾住位置，手機直橫向都不會被裁切
+    const x = Math.max(w / 2 + 10, Math.min(W - w / 2 - 10, t.x));
+    py = Math.max(top + size * 0.6, Math.min(H - size, t.pop ? t.y - p * 50 : t.y - p * 40));
+    const A = t.pop ? Math.min(1, t.life * 1.6) : t.life < 0.3 ? t.life / 0.3 : 1;
+    if (!t.pop) { ctx.translate(x, py); ctx.rotate(-0.06); } else ctx.translate(x, py);
+    const lw = Math.max(4, size * (t.pop ? 0.16 : 0.14));
+    ctx.globalAlpha = A * 0.3; ctx.lineWidth = lw * 2.6; ctx.strokeStyle = t.c; ctx.strokeText(t.txt, 0, 0);   // 光暈
+    ctx.globalAlpha = A; ctx.lineWidth = lw; ctx.strokeStyle = 'rgba(40,15,0,.9)'; ctx.strokeText(t.txt, 0, 0);
+    ctx.fillStyle = t.c; ctx.fillText(t.txt, 0, 0);
+    ctx.restore();
+  }
+}
+function drawFxAbove(now) {
+  if (slowT > 0) edgeGlow('255,170,40', Math.min(1, slowT / 0.3) * 0.3);
+  if (freezeT > 0) edgeGlow('90,190,255', Math.min(1, freezeT / 0.6) * 0.5);
+  if (frenzyT > 0) edgeGlow('255,110,20', Math.min(1, frenzyT / 0.6) * (0.3 + 0.15 * Math.sin(now / 90)));
+  if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, flash)})`; ctx.fillRect(-20, -20, W + 40, H + 40); }
+  if (redFlash > 0) {                                          // 漏接：紅邊閃一下
+    ctx.strokeStyle = `rgba(255,50,50,${Math.min(0.85, redFlash)})`; ctx.lineWidth = 16;
+    ctx.strokeRect(8, 8, W - 16, H - 16);
+  }
+  for (const m of misses) {                                    // 漏接位置的紅色 ✕
+    ctx.save(); ctx.globalAlpha = Math.max(0, m.life);
+    ctx.font = `bold ${34 + (1 - m.life) * 16}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(40,0,0,.8)'; ctx.strokeText('✕', m.x, H - 34);
+    ctx.fillStyle = '#ff4d4d'; ctx.fillText('✕', m.x, H - 34);
+    ctx.restore();
+  }
+  drawTexts();
+}
+
+/* ---- 背景主題 ---- */
+function themeBg(i, a, now) {
+  const T = THEMES[i];
+  ctx.save(); ctx.globalAlpha = a;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, T.top); g.addColorStop(1, T.bot);
+  ctx.fillStyle = g; ctx.fillRect(-20, -20, W + 40, H + 40);
+  if (T.deco === 'wood') {
+    ctx.strokeStyle = 'rgba(255,255,255,.04)'; ctx.lineWidth = 2;
+    for (let y = 60; y < H; y += 70) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  } else if (T.deco === 'stars' || T.deco === 'nebula') {
+    if (T.deco === 'nebula') {
+      const big = Math.max(W, H) * 0.8;
+      [['#ff50c8', 0.25, 0.3], ['#508cff', 0.78, 0.55], ['#a05aff', 0.45, 0.85]].forEach(([col, bx, by], k) =>
+        drawGlow(W * bx + Math.sin(now / 4000 + k * 2) * 30, H * by + Math.cos(now / 5000 + k) * 24, big * 0.5, col, a * 0.5));
+    }
+    ctx.fillStyle = '#fff';
+    for (const s of bgStars) {
+      ctx.globalAlpha = a * (0.45 + 0.55 * Math.sin(now / 700 + s.p));
+      ctx.beginPath(); ctx.arc(s.x * W, s.y * H, s.s, 0, TAU); ctx.fill();
+    }
+    if (T.deco === 'stars') {
+      const mx = W * 0.82, my = H * 0.17, mr = Math.min(W, H) * 0.06;
+      drawGlow(mx, my, mr * 3, '#fff8c8', a * 0.6);
+      ctx.globalAlpha = a; ctx.fillStyle = '#fff6c9'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, TAU); ctx.fill();
+    }
+  } else if (T.deco === 'sun') {
+    const sx = W * 0.2, sy = H * 0.2, sr = Math.min(W, H) * 0.07;
+    drawGlow(sx, sy, sr * 3.4, '#fff0aa', a);
+    ctx.globalAlpha = a; ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    for (const c of bgClouds) {
+      const cx = ((now / 1000) * c.v + c.o) % (W + 320) - 160, cy = c.y * H, cw = 90 * c.s;
+      ctx.beginPath(); ctx.ellipse(cx, cy, cw, cw * 0.32, 0, 0, TAU); ctx.ellipse(cx + cw * 0.5, cy - cw * 0.14, cw * 0.6, cw * 0.28, 0, 0, TAU); ctx.fill();
+    }
+  } else if (T.deco === 'embers') {
+    const eg = ctx.createLinearGradient(0, H, 0, H * 0.6);
+    eg.addColorStop(0, 'rgba(255,90,20,.38)'); eg.addColorStop(1, 'rgba(255,90,20,0)');
+    ctx.fillStyle = eg; ctx.fillRect(0, H * 0.6, W, H * 0.4);
+    ctx.fillStyle = '#ff9f1c';
+    for (const e of bgEmbers) {
+      const y = H + 10 - ((now * 0.001 * e.v + e.o) % (H + 20)), x = e.x * W + Math.sin(now / 900 + e.w) * 14;
+      ctx.globalAlpha = a * (0.25 + 0.5 * Math.max(0, Math.min(1, y / H)));
+      ctx.beginPath(); ctx.arc(x, y, e.s, 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+function drawBg(now) {
+  if (bgFade < 1) { themeBg(bgPrev, 1, now); themeBg(bgCur, bgFade, now); } else themeBg(bgCur, 1, now);
+}
+
+/* ---- 水果 ---- */
+function drawFruitObj(f, now) {
+  ctx.save(); ctx.translate(f.x, f.y);
+  if (f.deco) ctx.globalAlpha = 0.5;
+  const P = POWER[f.kind], pulse = 1 + 0.07 * Math.sin(now / 180);
+  if (f.kind === 'gold') {
+    drawGlow(0, 0, f.r * 1.7 * pulse, '#ffd60a', 0.9);
+    ctx.fillStyle = '#fff4b0'; ctx.font = `${f.r * 0.55}px serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 4; i++) { const a = now / 500 + i * (TAU / 4); ctx.fillText('✦', Math.cos(a) * f.r * 1.3, Math.sin(a) * f.r * 1.3); }
+  } else if (P) {
+    drawGlow(0, 0, f.r * 1.8 * pulse, P.c, 0.9);
+    ctx.fillStyle = 'rgba(12,14,36,.55)'; ctx.beginPath(); ctx.arc(0, 0, f.r * 1.02, 0, TAU); ctx.fill();
+    ctx.strokeStyle = P.c; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, f.r * (1.05 + 0.05 * Math.sin(now / 140)), 0, TAU); ctx.stroke();
+  } else if (f.kind === 'bomb') {
+    drawGlow(0, 0, f.r * 1.5, '#ff2d2d', 0.35);
+  }
+  ctx.rotate(f.rot);
+  drawEmoji(f.kind === 'bomb' ? '💣' : P ? P.e : f.t.e, P ? f.r * 1.5 : f.r * 2);
+  ctx.restore();
+}
+function draw() {
+  const now = performance.now();
+  ctx.save();
+  if (shake > 0) ctx.translate(rand(-8, 8) * shake * 2, rand(-8, 8) * shake * 2);
+  drawBg(now);
+  for (const s of splats) { ctx.globalAlpha = Math.max(0, s.life) * 0.35; ctx.fillStyle = s.c; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, TAU); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const f of fruits) drawFruitObj(f, now);
+  for (const hf of halves) {
+    ctx.save(); ctx.translate(hf.x, hf.y);
+    if (hf.gold) drawGlow(0, 0, hf.r * 1.6, '#ffd60a', 0.6);
+    ctx.rotate(hf.rot + hf.cut);                               // 先轉到切割線方向，裁出半邊，再轉回水果自己的方向
+    ctx.beginPath();
+    if (hf.side < 0) ctx.rect(-hf.r * 1.5, -hf.r * 1.5, hf.r * 3, hf.r * 1.5); else ctx.rect(-hf.r * 1.5, 0, hf.r * 3, hf.r * 1.5);
+    ctx.clip();
+    ctx.rotate(-hf.cut);
+    drawEmoji(hf.t.e, hf.r * 2);
+    ctx.restore();
+  }
+  for (const p of parts) { ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.sz * p.life + 1, 0, TAU); ctx.fill(); }
+  ctx.globalAlpha = 1;
+  for (const c of cuts) {                                      // 切下去的瞬間，亮白的刀痕
+    ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(c.ang);
+    ctx.globalAlpha = Math.max(0, c.life);
+    const L = c.len * (1.25 - c.life * 0.25), g = ctx.createLinearGradient(-L, 0, L, 0);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.strokeStyle = g; ctx.lineWidth = 3 + 4 * c.life; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.stroke();
+    ctx.restore();
+  }
+  drawFxBelow();
+  drawTrail(now);
+  drawFxAbove(now);
+  ctx.restore();
+}
+
+/* =================== 暫停／主迴圈 =================== */
+function pauseGame() {
+  if (!playing || paused) return;
+  endChain(); releasePointer();
+  paused = true; cd = 0;
+  pauseTitle.textContent = '已暫停'; resumeBtn.hidden = false; pauseLayer.hidden = false;
+  resumeBtn.focus();
+}
+function resumeGame() {
+  if (!playing || !paused) return;
+  paused = false; cd = 3;                                      // 恢復前給 3 秒倒數緩衝
+  resumeBtn.hidden = true; pauseTitle.textContent = '3'; pauseLayer.hidden = false;
+}
+const togglePause = () => { if (paused) resumeGame(); else if (cd <= 0) pauseGame(); };
+pauseBtn.addEventListener('click', e => { e.stopPropagation(); Snd.click(); pauseGame(); });
+resumeBtn.addEventListener('click', () => { Snd.click(); resumeGame(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseGame(); });
+window.addEventListener('blur', pauseGame);
+
+let statusKey = '';
+function updateStatus() {
+  const key = (freezeT > 0 ? 'F' + Math.ceil(freezeT) : '') + (frenzyT > 0 ? 'R' + Math.ceil(frenzyT) : '');
+  if (key === statusKey) return;
+  statusKey = key;
+  const chips = [];
+  if (freezeT > 0) chips.push(h('span', { class: 'chip freeze' }, '❄️ 冰凍 ' + Math.ceil(freezeT) + ' 秒'));
+  if (frenzyT > 0) chips.push(h('span', { class: 'chip frenzy' }, '🔥 狂熱 x2 ' + Math.ceil(frenzyT) + ' 秒'));
+  elStatus.replaceChildren(...chips);
+}
+
+let lastT = performance.now();
+function loop(t) {
+  const raw = Math.min(0.033, (t - lastT) / 1000); lastT = t;
+  if (localDirty) { lsClock += raw; if (lsClock >= 0.5) { writeLocal(); lsClock = 0; } } else lsClock = 0;
+  if (toastT > 0) { toastT -= raw; if (toastT <= 0) elCombo.style.opacity = 0; }
+  if (playing && (paused || cd > 0)) {                          // 暫停或倒數中：畫面凍結
+    if (cd > 0) {
+      cd -= raw;
+      if (cd <= 0) { cd = 0; pauseLayer.hidden = true; } else pauseTitle.textContent = String(Math.ceil(cd));
+    }
+    draw(); requestAnimationFrame(loop); return;
+  }
+  const scale = slowT > 0 ? 0.5 : 1;
+  if (slowT > 0) slowT -= raw;
+  if (slowCd > 0) slowCd -= raw;
+  if (playing) {
+    if (freezeT > 0) freezeT -= raw;                            // 道具時間用真實時間倒數
+    if (frenzyT > 0) frenzyT -= raw;
+    if (chain.n > 0) { chain.t -= raw; if (chain.t <= 0) endChain(); }
+    pumpBanners(raw);
+  }
+  if (bgFade < 1) bgFade = Math.min(1, bgFade + raw / 1.2);
+  update(raw * scale); updateFx(raw); updateStatus(); draw();
+  requestAnimationFrame(loop);
+}
+
+/* =================== 開始與結束 =================== */
+function setTitle(t, em) { elTitle.replaceChildren(h('span', { class: 'em' }, em), h('span', { class: 'gr' }, t)); }
+
+function startGame() {
+  Snd.unlock(); Snd.start();
+  ensureDaily();
+  runId++; prevBest = best;                                     // 「新紀錄」要跟開始前的最高分比
+  clearTimeout(shopTimer); stopPreview();
+  fruits = []; halves = []; parts = []; splats = []; trail = []; cuts = []; rings = []; slashes = []; texts = []; misses = [];
+  sched = []; bannerQ = []; bannerGap = 0; notes = []; settling = false;
+  chain = { n: 0, t: 0, pts: [] };
+  score = 0; lives = 3; spawnT = 0.5; earned = 0; streak = 0; mult = 1; stage = 1;
+  frenzyT = 0; freezeT = 0; flash = 0; slowT = 0; slowCd = 0; redFlash = 0; shake = 0;
+  bgPrev = 0; bgCur = 0; bgFade = 1;
+  paused = false; cd = 0; pauseLayer.hidden = true; pauseBtn.hidden = false;
+  elScore.textContent = 0; setLives(); refreshCoins(); updateMult(); statusKey = ''; updateStatus();
+  elStage.textContent = stageLabel();
+  setTitle('切水果', '🍉');
+  playing = true; panel.hidden = true;
+  btn.blur();
+}
+
+const SUBMIT_TEXT = {
+  ok: '🏆 已更新你在排行榜上的最高分！',
+  lower: '還沒超過你在排行榜上的最高分，再接再厲。',
+  login: '登入後就能把分數上傳排行榜。',
+  fail: '分數上傳失敗，請稍後再試。',
+  off: '', none: ''
+};
+function gameOver(reason, bomb) {
+  if (!playing) return;
+  endChain();                                                   // 先把最後一串連斬的獎勵算進分數
+  const id = runId;
+  playing = false; settling = true;
+  paused = false; cd = 0; pauseLayer.hidden = true; pauseBtn.hidden = true;
+  streak = 0; mult = 1; updateMult(); freezeT = 0; frenzyT = 0; statusKey = ''; updateStatus();
+  sched = []; bannerQ = []; texts = []; chain = { n: 0, t: 0, pts: [] }; trail = [];
+
+  noteMax('scoreMax', score);
+  bump('games');
+  const lvBefore = levelOf(save.xp);
+  save.xp += score;
+  const lvAfter = levelOf(save.xp);
+  let lvBonus = 0;
+  for (let l = lvBefore + 1; l <= lvAfter; l++) lvBonus += 15 * l;
+  if (lvAfter > lvBefore) { save.coins += lvBonus; earned += lvBonus; }
+  checkAch();
+  settling = false;
+  writeLocal(); saveCloud();
+
+  const delay = bomb ? 0.45 : 0;                                // 音效用 Web Audio 的延遲參數，不用計時器
+  Snd.over(delay);
+  if (lvAfter > lvBefore) Snd.levelup();
+  const isRecord = score > prevBest && score > 0;
+  if (isRecord) Snd.record(delay + 0.9);
+
+  setTitle('遊戲結束', bomb ? '💥' : '🏁');
+  const lines = [reason, h('br'), '得分：', h('b', { style: 'font-size:28px' }, String(score)), ' · 本局獲得 🪙 ' + earned];
+  if (isRecord) lines.push(h('br'), '🎉 新紀錄！');
+  lines.push(h('br'), `第 ${stage} 階段 · 獲得 ${score} XP`);
+  if (lvAfter > lvBefore) lines.push(h('br'), `⬆️ 升到 Lv.${lvAfter}！金幣 +${lvBonus}`);
+  for (const n of notes) lines.push(h('br'), n);
+  elMsg.replaceChildren(...lines);
+  btn.textContent = '再玩一次';
+  renderShop(); renderAccount(); renderLb();
+  showTab('home');
+  panel.hidden = false;                                         // 立刻顯示結算，不等排行榜上傳
+  btn.focus();
+
+  submitMsg.textContent = CONFIGURED && cloud.user ? '分數上傳中…' : (SUBMIT_TEXT[cloud.user ? 'off' : 'login'] || '');
+  if (CONFIGURED && cloud.ready) {
+    submitScore(score).then(st => {
+      if (id !== runId || playing) return;                      // 已經開了下一局，不要改到別局的畫面
+      submitMsg.textContent = SUBMIT_TEXT[st] || '';
+    });
+  }
+}
+btn.addEventListener('click', startGame);
+
+/* =================== 6 選單（分頁）與啟動 =================== */
+const TAB_IDS = ['home', 'board', 'quest', 'shop', 'admin'];
+let curTab = 'home';
+function showTab(name, focus) {
+  if (name === 'admin' && !cloud.isAdmin) name = 'home';
+  curTab = name;
+  for (const id of TAB_IDS) {
+    const on = id === name, b = $('tabbtn-' + id);
+    $('tab-' + id).hidden = !on;
+    b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1;
+  }
+  if (focus) $('tabbtn-' + name).focus();
+  if (name === 'shop') startPreview(); else stopPreview();
+  if (name === 'board') loadLeaderboard();
+  if (name === 'quest') renderProfile();
+  if (name === 'admin' && !cloud.coinsLoaded) loadCoins();
+}
+function syncAdminTab() {
+  $('tabbtn-admin').hidden = !cloud.isAdmin;
+  if (!cloud.isAdmin && curTab === 'admin') showTab('home');
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) { Snd.click(); showTab(b.dataset.tab); } });
+$('tabs').addEventListener('keydown', e => {
+  const ids = TAB_IDS.filter(id => !$('tabbtn-' + id).hidden), i = ids.indexOf(curTab);
+  let n = -1;
+  if (e.key === 'ArrowRight') n = (i + 1) % ids.length;
+  else if (e.key === 'ArrowLeft') n = (i - 1 + ids.length) % ids.length;
+  else if (e.key === 'Home') n = 0; else if (e.key === 'End') n = ids.length - 1;
+  if (n >= 0) { e.preventDefault(); showTab(ids[n], true); }
+});
+
+// 鍵盤：Esc／P 暫停；選單開著時 Enter／空白鍵開始或再玩一次
+window.addEventListener('keydown', e => {
+  if (!dlg.hidden) return;
+  if (playing && (e.key === 'Escape' || e.key === 'p' || e.key === 'P')) { e.preventDefault(); togglePause(); return; }
+  if (!panel.hidden && (e.key === 'Enter' || e.key === ' ')) {
+    if (e.target.closest && e.target.closest('input, textarea, select, button, [role="tab"]')) return;
+    e.preventDefault(); startGame();
+  }
+});
+
+function syncMuteBtn() { muteBtn.textContent = Snd.isMuted() ? '🔇' : '🔊'; }
+syncMuteBtn();
+muteBtn.addEventListener('click', e => { e.stopPropagation(); Snd.toggle(); syncMuteBtn(); });
+window.addEventListener('pointerdown', () => Snd.unlock(), { once: true });
+
+setLives(); renderShop(); showTab('home'); initCloud();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
